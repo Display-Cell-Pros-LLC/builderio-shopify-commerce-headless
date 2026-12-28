@@ -1221,8 +1221,6 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
                 <div>
                   <span className="text-neutral-400 block text-[10px] uppercase font-bold">Destination Facility</span>
                   <strong className="text-sm block">Display &amp; Cell Pros LLC</strong>
-                  <span>Attn: Rapid Ingestion &amp; Diagnostics</span>
-                  <br />
                   <span>6325 N Monroe Unit #18308</span>
                   <br />
                   <span>Spokane, WA 99208</span>
