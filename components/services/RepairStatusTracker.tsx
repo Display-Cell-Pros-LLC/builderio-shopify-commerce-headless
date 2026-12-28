@@ -52,7 +52,7 @@ export const REPAIR_STAGES: RepairStageInfo[] = [
     stage: 2,
     key: 'inbound_transit',
     label: 'Inbound Transit',
-    description: 'Package scanned by courier & in transit to Phoenix Cleanroom Lab',
+    description: 'Package scanned by courier & in transit to Spokane Cleanroom Lab',
     icon: Truck,
   },
   {
