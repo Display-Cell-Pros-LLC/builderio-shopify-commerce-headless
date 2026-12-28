@@ -877,8 +877,8 @@ export const OrderTracking: React.FC<OrderTrackingProps> = ({
               </div>
               <div className="p-3 rounded-lg bg-neutral-50 flex items-center justify-between">
                 <span>Phone:</span>
-                <a href="tel:+15092553852" className="font-semibold text-neutral-900 underline">
-                  (509) 255-3852
+                <a href="tel:+15095085648" className="font-semibold text-neutral-900 underline">
+                  (509) 508-5648
                 </a>
               </div>
               <div className="p-3 rounded-lg bg-neutral-50 flex items-center justify-between">

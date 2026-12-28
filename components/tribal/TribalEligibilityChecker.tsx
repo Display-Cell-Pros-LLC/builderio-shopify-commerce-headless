@@ -11,8 +11,8 @@ export interface TribalEligibilityCheckerProps {
 }
 
 const SUPPORT_EMAIL = 'support@displaycellpros.com'
-const SUPPORT_PHONE_DISPLAY = '(509) 255-3852'
-const SUPPORT_PHONE_HREF = 'tel:+15092553852'
+const SUPPORT_PHONE_DISPLAY = '(509) 508-5648'
+const SUPPORT_PHONE_HREF = 'tel:+15095085648'
 
 /**
  * Tribal enrollment is verified by manual review; this component explains how

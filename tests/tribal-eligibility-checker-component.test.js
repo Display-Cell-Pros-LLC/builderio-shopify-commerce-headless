@@ -26,6 +26,6 @@ describe('TribalEligibilityChecker Component (manual-review messaging)', () => {
     expect(content).toContain('tribal-manual-review-notice')
     expect(content).toContain('verified by our team')
     expect(content).toContain('no discount or tax exemption')
-    expect(content).toContain('tel:+15092553852')
+    expect(content).toContain('tel:+15095085648')
   })
 })

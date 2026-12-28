@@ -170,8 +170,8 @@ export function HowYourRepairWorks({ className = '', headingLevel = 'h2' }: HowY
           <PhoneIcon className="w-5 h-5" />
           <span>
             Questions? Call{' '}
-            <a href="tel:+15092553852" className="underline decoration-2 underline-offset-2 hover:text-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded">
-              (509) 255-3852
+            <a href="tel:+15095085648" className="underline decoration-2 underline-offset-2 hover:text-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded">
+              (509) 508-5648
             </a>
           </span>
         </p>

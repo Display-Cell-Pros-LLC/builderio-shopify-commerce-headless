@@ -1220,12 +1220,10 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
 
                 <div>
                   <span className="text-neutral-400 block text-[10px] uppercase font-bold">Destination Facility</span>
-                  <strong className="text-sm block">DisplayCellPros Cleanroom Lab</strong>
-                  <span>Attn: Rapid Ingestion &amp; Diagnostics</span>
+                  <strong className="text-sm block">Display &amp; Cell Pros LLC</strong>
+                  <span>6325 N Monroe Unit #18308</span>
                   <br />
-                  <span>2448 Innovation Way, Suite 100</span>
-                  <br />
-                  <span>Phoenix, AZ 85034</span>
+                  <span>Spokane, WA 99208</span>
                   <br />
                   <span className="font-mono text-emerald-800 font-bold mt-1 block">
                     Courier: {submissionResult.record?.shippingKit?.courierPreference}

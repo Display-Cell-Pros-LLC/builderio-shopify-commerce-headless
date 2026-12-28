@@ -114,7 +114,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       res.setHeader('Cache-Control', 'no-store')
       return res.status(503).json({
         success: false,
-        error: 'Online ordering is temporarily paused for maintenance. Please call or text (509) 255-3852.',
+        error: 'Online ordering is temporarily paused for maintenance. Please call or text (509) 508-5648.',
       })
     }
 

@@ -18,7 +18,7 @@ if (builderConfig.apiKey) {
   builder.init(builderConfig.apiKey)
 }
 
-const FALLBACK_MAINTENANCE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Temporarily Unavailable | DisplayCellPros</title></head><body><main><h1>We’ll be back soon</h1><p>Our website is temporarily unavailable. Call or text us at <a href="tel:+15092553852">(509) 255-3852</a> for help.</p></main></body></html>`
+const FALLBACK_MAINTENANCE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Temporarily Unavailable | DisplayCellPros</title></head><body><main><h1>We’ll be back soon</h1><p>Our website is temporarily unavailable. Call or text us at <a href="tel:+15095085648">(509) 508-5648</a> for help.</p></main></body></html>`
 
 export const getServerSideProps: GetServerSideProps = async ({ res, locale }) => {
   if (isMaintenanceMode()) {

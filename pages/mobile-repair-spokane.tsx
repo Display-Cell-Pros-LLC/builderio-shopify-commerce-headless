@@ -20,7 +20,7 @@ const localBusinessJsonLd = {
   '@type': 'LocalBusiness',
   name: 'Display & Cell Pros LLC',
   url: 'https://www.displaycellpros.com/mobile-repair-spokane',
-  telephone: '+1-509-255-3852',
+  telephone: '+1-509-508-5648',
   address: {
     '@type': 'PostalAddress',
     addressLocality: 'Spokane',
@@ -78,10 +78,10 @@ export default function MobileRepairSpokanePage() {
               <p className="mt-2 text-sm text-neutral-600">
                 Call or text{' '}
                 <a
-                  href="tel:+15092553852"
+                  href="tel:+15095085648"
                   className="font-medium text-emerald-700 underline"
                 >
-                  (509) 255-3852
+                  (509) 508-5648
                 </a>{' '}
                 or{' '}
                 <Link

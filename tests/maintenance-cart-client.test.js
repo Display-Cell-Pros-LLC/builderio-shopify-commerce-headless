@@ -66,7 +66,7 @@ describe('client cart while maintenance is on', () => {
     })
     expect(ref.current.items).toHaveLength(0)
     expect(ref.current.notification).toEqual(
-      expect.objectContaining({ type: 'error', title: 'Online ordering is paused', message: expect.stringContaining('(509) 255-3852') })
+      expect.objectContaining({ type: 'error', title: 'Online ordering is paused', message: expect.stringContaining('(509) 508-5648') })
     )
     expect(shopify.createStorefrontCart).not.toHaveBeenCalled()
     expect(shopify.addStorefrontCartLines).not.toHaveBeenCalled()
