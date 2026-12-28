@@ -1,5 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { PERSONA_API_KEY, personaRequest } from '../../../services/persona'
+import {
+  PERSONA_API_KEY,
+  isValidPersonaId,
+  personaRequest,
+} from '../../../services/persona'
 
 export default async function handler(
   req: NextApiRequest,
@@ -15,6 +19,12 @@ export default async function handler(
     return res
       .status(400)
       .json({ success: false, error: 'Missing inquiryId parameter' })
+  }
+
+  if (!isValidPersonaId(inquiryId)) {
+    return res
+      .status(400)
+      .json({ success: false, error: 'Invalid inquiryId parameter' })
   }
 
   // Sandbox mock response if API key is not configured
@@ -62,7 +72,7 @@ export default async function handler(
 
   try {
     const response = await personaRequest(
-      `/inquiries/${inquiryId}?include=verifications`
+      `/inquiries/${encodeURIComponent(inquiryId)}?include=verifications`
     )
     const json = await response.json()
     const inquiry = json?.data || null

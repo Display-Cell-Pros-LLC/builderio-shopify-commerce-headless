@@ -1,5 +1,5 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { personaRequest } from '../../../services/persona'
+import { isValidPersonaId, personaRequest } from '../../../services/persona'
 import { rateLimit } from '../../../lib/rate-limit'
 import { logger } from '../../../lib/logger'
 import { isAdminSession } from '../../../lib/tribal/admin-auth'
@@ -74,12 +74,10 @@ export default async function handler(
   }
 
   if (!(await isAdminSession(req))) {
-    return res
-      .status(403)
-      .json({
-        success: false,
-        error: 'Forbidden: verified owner access required.',
-      })
+    return res.status(403).json({
+      success: false,
+      error: 'Forbidden: verified owner access required.',
+    })
   }
 
   const { inquiryId, before, after } = req.query
@@ -100,8 +98,13 @@ export default async function handler(
 
     if (inquiryId) {
       // If specific inquiryId is provided, we fetch just that inquiry and events filtered by it
-      inquiriesPath = `/inquiries/${inquiryId}`
-      queryParams.append('filter[inquiry-id]', inquiryId as string)
+      if (!isValidPersonaId(inquiryId)) {
+        return res
+          .status(400)
+          .json({ success: false, error: 'Invalid inquiryId parameter' })
+      }
+      inquiriesPath = `/inquiries/${encodeURIComponent(inquiryId)}`
+      queryParams.append('filter[inquiry-id]', inquiryId)
       eventsPath = `/events?${queryParams.toString()}`
     }
 

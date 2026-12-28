@@ -1,10 +1,17 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { PERSONA_API_KEY, personaRequest } from '../../../services/persona'
+import {
+  PERSONA_API_KEY,
+  isValidPersonaId,
+  personaRequest,
+} from '../../../services/persona'
 import { rateLimit } from '../../../lib/rate-limit'
 import { logger } from '../../../lib/logger'
 import { isAdminSession } from '../../../lib/tribal/admin-auth'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+export default async function handler(
+  req: NextApiRequest,
+  res: NextApiResponse
+) {
   res.setHeader('Cache-Control', 'no-store')
   const isAllowed = await rateLimit(req, res, 10, 60000) // 10 simulations per minute
   if (!isAllowed) {
@@ -16,13 +23,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   if (!(await isAdminSession(req))) {
-    return res.status(403).json({ success: false, error: 'Forbidden: verified owner access required.' })
+    return res
+      .status(403)
+      .json({
+        success: false,
+        error: 'Forbidden: verified owner access required.',
+      })
   }
 
-  const { inquiryId, simulateAction, idClass, checkName, reasonCode } = req.body || {}
+  const { inquiryId, simulateAction, idClass, checkName, reasonCode } =
+    req.body || {}
 
   if (!inquiryId || !simulateAction) {
-    return res.status(400).json({ success: false, error: 'Missing inquiryId or simulateAction' })
+    return res
+      .status(400)
+      .json({ success: false, error: 'Missing inquiryId or simulateAction' })
+  }
+
+  if (!isValidPersonaId(inquiryId)) {
+    return res.status(400).json({ success: false, error: 'Invalid inquiryId' })
   }
 
   const validActions = [
@@ -38,7 +57,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   ]
 
   if (!validActions.includes(simulateAction)) {
-    return res.status(400).json({ success: false, error: `Invalid simulate action: ${simulateAction}` })
+    return res
+      .status(400)
+      .json({
+        success: false,
+        error: `Invalid simulate action: ${simulateAction}`,
+      })
   }
 
   // Sandbox / Mock simulation if API key is not configured or sandbox ID
@@ -49,7 +73,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (simulateAction === 'decline_inquiry') mockStatus = 'declined'
     if (simulateAction === 'fail_inquiry') mockStatus = 'failed'
     if (simulateAction === 'expire_inquiry') mockStatus = 'expired'
-    if (simulateAction === 'mark_for_review_inquiry') mockStatus = 'needs_review'
+    if (simulateAction === 'mark_for_review_inquiry')
+      mockStatus = 'needs_review'
     if (simulateAction === 'create_passed_verification') mockStatus = 'passed'
     if (simulateAction === 'create_failed_verification') mockStatus = 'failed'
 
@@ -90,10 +115,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (checkName) payload.data.attributes['check-name'] = checkName
     if (reasonCode) payload.data.attributes['reason-code'] = reasonCode
 
-    const response = await personaRequest(`/inquiries/${inquiryId}/simulate`, {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    })
+    const response = await personaRequest(
+      `/inquiries/${encodeURIComponent(inquiryId)}/simulate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
 
     const data = await response.json()
     return res.status(200).json({ success: true, data })
