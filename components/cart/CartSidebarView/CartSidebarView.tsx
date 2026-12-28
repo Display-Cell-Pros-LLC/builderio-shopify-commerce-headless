@@ -111,8 +111,8 @@ const CartSidebarView: FC = () => {
           Your bag is empty
           <Text sx={{ textAlign: 'center', mt: 2 }}>
             Browse our repair services and parts, or call us at{' '}
-            <a href="tel:+15092553852" style={{ color: 'inherit' }}>
-              (509) 255-3852
+            <a href="tel:+15095085648" style={{ color: 'inherit' }}>
+              (509) 508-5648
             </a>{' '}
             for help.
           </Text>

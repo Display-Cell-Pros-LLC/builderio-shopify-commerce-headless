@@ -27,10 +27,10 @@ export const BUSINESS_INFO = {
   logo: 'https://www.displaycellpros.com/assets/logo-new.png',
   email: 'support@displaycellpros.com',
   /** E.164 form, used for schema.org and tel: links. */
-  telephone: '+15092553852',
+  telephone: '+15095085648',
   /** Human-readable form shown on the site and spoken by the voice agent. */
-  phoneDisplay: '(509) 255-3852',
-  phoneHref: 'tel:+15092553852',
+  phoneDisplay: '(509) 508-5648',
+  phoneHref: 'tel:+15095085648',
   addressLocality: 'Spokane',
   addressRegion: 'WA',
   addressCountry: 'US',
@@ -48,7 +48,7 @@ export function buildLocalBusinessJsonLd() {
     logo: BUSINESS_INFO.logo,
     image: BUSINESS_INFO.logo,
     email: BUSINESS_INFO.email,
-    telephone: '+1-509-255-3852',
+    telephone: '+1-509-508-5648',
     address: {
       '@type': 'PostalAddress',
       addressLocality: BUSINESS_INFO.addressLocality,

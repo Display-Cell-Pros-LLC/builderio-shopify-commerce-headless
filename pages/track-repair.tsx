@@ -159,7 +159,7 @@ export default function TrackRepairPage({ authEnabled }: TrackRepairPageProps) {
                 results?
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-                Our Spokane repair specialists are available Monday–Saturday.
+                Our Spokane repair specialists are available Wednesday–Saturday, 10:00 AM – 8:00 PM PT.
                 Call us directly or submit a new mail-in repair request ($40
                 diagnostic fee, credited toward an approved repair).
               </p>
@@ -167,11 +167,11 @@ export default function TrackRepairPage({ authEnabled }: TrackRepairPageProps) {
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
               <a
-                href="tel:+15092553852"
+                href="tel:+15095085648"
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm font-semibold transition-colors"
               >
                 <PhoneCall className="w-4 h-4 text-emerald-300" />
-                <span>(509) 255-3852</span>
+                <span>(509) 508-5648</span>
               </a>
 
               <Link

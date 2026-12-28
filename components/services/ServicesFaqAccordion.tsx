@@ -156,7 +156,7 @@ const FAQ_DATABASE: FaqItem[] = [
     bulletPoints: [
       'Submit your details: Sign in to your account and send us your name and tribe.',
       "ID check on Stripe (when open): Depending on what is open when you apply, you may be asked to photograph an unexpired photo ID and take a quick selfie on Stripe's secure page. The photos go to Stripe, not to us, and we don't store ID images or ID numbers.",
-      'Manual review: If online submission is not open, or a check is declined or fails, call (509) 255-3852 or email support@displaycellpros.com and we will review your enrollment.',
+      'Manual review: If online submission is not open, or a check is declined or fails, call (509) 508-5648 or email support@displaycellpros.com and we will review your enrollment.',
       'Account tagging: Once approved, your account is tagged as a verified tribal member and the fixed 20% discount on screen repairs applies automatically at checkout. There is no code to enter.',
     ],
     link: { href: TRIBAL_PAGE_PATH + '#how-it-works', label: 'See how verification works' },

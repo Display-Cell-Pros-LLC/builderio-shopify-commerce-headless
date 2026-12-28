@@ -8,7 +8,7 @@
  */
 export const SHOP_PAUSED_TITLE = 'Online ordering is paused'
 export const SHOP_PAUSED_MESSAGE =
-  'Our online shop is temporarily closed while we finish upgrades. Please call or text (509) 255-3852 or email support@displaycellpros.com.'
+  'Our online shop is temporarily closed while we finish upgrades. Please call or text (509) 508-5648 or email support@displaycellpros.com.'
 
 export function isShopPaused(): boolean {
   return process.env.NEXT_PUBLIC_MAINTENANCE_MODE === 'true'

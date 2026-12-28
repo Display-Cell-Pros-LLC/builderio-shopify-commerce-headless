@@ -436,7 +436,7 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
         repair_name: repairName || "Display & Touchscreen Assembly",
         service_name: serviceName || "DisplayCellPros Express Technical Repair",
         store_location: "Spokane, WA",
-        store_phone: "(509) 255-3852",
+        store_phone: "(509) 508-5648",
         warranty_policy: "1-Year Comprehensive Warranty",
         turnaround_time: isOnSiteServiceOffered() ? "25 to 45 minutes on-site" : "24 to 48 hours for mail-in bench work",
         ...(options.dynamicVariables || {}),
@@ -755,7 +755,7 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
 
           book_repair_service: async ({ customerName, phone, deviceModel, repairType, addressOrZip, preferredTime }) => {
             if (!isOnSiteServiceOffered()) {
-              const message = "On-site appointments are unavailable until February 1, 2027. Device repair is mail-in only until then. I can help you start a mail-in repair, or you can call (509) 255-3852 or email support@displaycellpros.com.";
+              const message = "On-site appointments are unavailable until February 1, 2027. Device repair is mail-in only until then. I can help you start a mail-in repair, or you can call (509) 508-5648 or email support@displaycellpros.com.";
               return JSON.stringify({
                 success: false,
                 status: "MAIL_IN_ONLY",
@@ -1303,9 +1303,13 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
                 return `• ${p.title} (${price ? `${cur} ${price}` : "Inquire for quote"})`;
               })
               .join("\n") +
-            `\n\nYou can search for these items in our site header or visit our Spokane repair shop!`;
+            (isOnSiteServiceOffered()
+              ? `\n\nYou can search for these items in our site header or visit our Spokane repair shop Wednesday through Saturday, 10:00 AM to 8:00 PM Pacific!`
+              : `\n\nYou can search for these items in our site header. Device repair is mail-in only until February 1, 2027.`);
         } else {
-          reply = `Thanks for asking! For Spokane repair estimates, iPhone/Samsung screen replacements, or custom parts, you can search our catalog or visit Display Cell Pros in Spokane, WA.`;
+          reply = isOnSiteServiceOffered()
+            ? `Thanks for asking! For Spokane repair estimates, iPhone/Samsung screen replacements, or custom parts, you can search our catalog or visit Display Cell Pros in Spokane, WA, Wednesday through Saturday, 10:00 AM to 8:00 PM Pacific.`
+            : `Thanks for asking! For Spokane repair estimates, iPhone/Samsung screen replacements, or custom parts, you can search our catalog or contact Display Cell Pros. Device repair is mail-in only until February 1, 2027.`;
         }
 
         setTranscript((prev) => [
@@ -1324,7 +1328,9 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
             id: `agent-${Date.now()}`,
             sender: "agent",
             text: resolveDynamicVariables(
-              "I'm temporarily unable to query live catalog items, but our Spokane store is open for walk-ins and phone inquiries!"
+              (isOnSiteServiceOffered()
+                ? "I'm temporarily unable to query live catalog items, but you can visit our Spokane store Wednesday through Saturday, 10:00 AM to 8:00 PM Pacific."
+                : "I'm temporarily unable to query live catalog items. Device repair is mail-in only until February 1, 2027. You can call us Wednesday through Saturday, 10:00 AM to 8:00 PM Pacific.")
             ),
             timestamp: new Date(),
           },

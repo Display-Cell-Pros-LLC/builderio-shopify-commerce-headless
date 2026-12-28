@@ -24,8 +24,8 @@ export const DEFAULT_DYNAMIC_VARIABLES: Record<string, string> = {
   location: "Spokane, WA",
   city: "Spokane",
   state: "WA",
-  store_phone: "(509) 255-3852",
-  phone: "(509) 255-3852",
+  store_phone: "(509) 508-5648",
+  phone: "(509) 508-5648",
   store_hours: SUPPORT_HOURS.spoken,
   hours: SUPPORT_HOURS.compactHyphen,
   repair_name: "Display & Touchscreen Assembly",
@@ -113,7 +113,7 @@ export function resolveDynamicVariables(
         return "support@displaycellpros.com";
       }
       if (/phone|contact/i.test(key)) {
-        return "(509) 255-3852";
+        return "(509) 508-5648";
       }
       if (/warranty/i.test(key)) {
         return "1-Year Comprehensive Warranty";
