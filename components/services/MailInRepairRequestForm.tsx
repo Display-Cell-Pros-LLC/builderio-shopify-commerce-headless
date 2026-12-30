@@ -32,8 +32,6 @@ import {
   Image as ImageIcon,
   ZoomIn,
 } from 'lucide-react'
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
-import { db } from '../../lib/firebase'
 import { useAuth } from '../../hooks/useAuth'
 import { compressImageFile } from '../../lib/utils/image-compression'
 import { BUSINESS_INFO } from '../../lib/business-info'
@@ -253,11 +251,8 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
 
     setIsSubmitting(true)
     setSubmitError(null)
-    const generatedRms = `DCP-RMS-${Math.floor(100000 + Math.random() * 900000)}`
 
     const payload = {
-      rmsNumber: generatedRms,
-      claimedByUid: user?.uid || 'guest',
       itemDetails: {
         deviceBrand,
         deviceModel: deviceModel.trim(),
@@ -297,47 +292,26 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
       },
     }
 
-    let directSaved = false
     try {
-      // 2. Call API route for server persistence
-      let apiResponse: Response | null = null
-      let apiJson: any = null
-      try {
-        apiResponse = await fetch('/api/repair-requests', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-        apiJson = await apiResponse.json().catch(() => null)
-      } catch (fetchErr) {
-        console.error('API request failed:', fetchErr)
-      }
+      // Submit exclusively through the server API route (Neon Postgres / dual-write backend).
+      // The server generates the hard-to-guess RMS ID and derives claimant identity from the session.
+      const apiResponse = await fetch('/api/repair-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const apiJson = await apiResponse.json().catch(() => null)
 
       // The server rejects invalid requests (e.g. missing terms acceptance).
-      if (apiResponse?.status === 400) {
+      if (apiResponse.status === 400) {
         const errMsg = apiJson?.error || 'We could not accept this request. Please check the form and the agreement box.'
         setSubmitError(errMsg)
         alert(errMsg)
         return
       }
 
-      const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
-      // Use a direct Firestore write only if the server did not save, avoiding duplicate records.
-      if (db && !apiSaved) {
-        try {
-          const docRef = doc(db, 'repair_requests', generatedRms)
-          await setDoc(docRef, {
-            ...payload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-          directSaved = true
-        } catch (dbErr) {
-          console.warn('[Firestore Direct Write Warning]:', dbErr)
-        }
-      }
-
-      if (!apiSaved && !directSaved) {
+      const finalRms = typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber.trim() ? apiJson.rmsNumber.trim() : null
+      if (!apiResponse.ok || apiJson?.success !== true || !finalRms) {
         setSubmitError(
           apiJson?.error ||
             `We could not save your mail-in repair request right now. Your details are still below—please call us at ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} so we can get your kit started.`
@@ -345,7 +319,6 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
         return
       }
 
-      const finalRms = (apiSaved && typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber) || generatedRms
       setSubmissionResult({
         success: true,
         rmsNumber: finalRms,

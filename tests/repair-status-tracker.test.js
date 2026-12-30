@@ -19,14 +19,13 @@ describe('Repair Status Tracker Component & Real-Time Firestore Sync', () => {
     expect(fs.existsSync(componentPath)).toBe(true)
   })
 
-  test('uses Firebase Firestore onSnapshot listener for real-time updates', () => {
+  test('uses visibility-aware API polling instead of direct browser Firestore onSnapshot', () => {
     const content = fs.readFileSync(componentPath, 'utf8')
-    expect(content).toContain(
-      "import { doc, onSnapshot } from 'firebase/firestore'"
-    )
-    expect(content).toContain('onSnapshot(')
-    expect(content).toContain("'repair_requests'")
-    expect(content).toContain('Live Firestore Feed')
+    expect(content).not.toContain("firebase/firestore")
+    expect(content).toContain('/api/repair-requests/')
+    expect(content).toContain('setInterval')
+    expect(content).toContain('visibilityState')
+    expect(content).toContain('Live Status Feed')
   })
 
   test('implements all 5 required repair milestones in REPAIR_STAGES', () => {

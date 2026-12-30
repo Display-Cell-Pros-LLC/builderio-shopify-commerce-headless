@@ -23,8 +23,6 @@ import {
   FileText,
   Activity,
 } from 'lucide-react'
-import { doc, onSnapshot } from 'firebase/firestore'
-import { db } from '../../lib/firebase'
 
 export interface RepairStatusTrackerProps {
   initialRms?: string
@@ -139,58 +137,34 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
     }
   }, [onTracked])
 
-  // Real-time Firestore onSnapshot Subscription
+  // Visibility-aware API polling (20s interval) against /api/repair-requests/[rms]
   useEffect(() => {
     if (!activeRms.trim()) {
       const timer = setTimeout(() => {
         setRecord(null)
+        setIsLiveConnected(false)
       }, 0)
       return () => clearTimeout(timer)
     }
 
     const cleanRms = activeRms.trim().toUpperCase()
-
-    let unsubscribe: (() => void) | null = null
     const timer = setTimeout(() => {
       setLoading(true)
       setErrorMessage('')
+      void fetchFromApi(cleanRms).then(() => setIsLiveConnected(true))
     }, 0)
 
-    if (db) {
-      try {
-        const docRef = doc(db, 'repair_requests', cleanRms)
-        unsubscribe = onSnapshot(
-          docRef,
-          (docSnap) => {
-            if (docSnap.exists()) {
-              const data = docSnap.data()
-              setRecord(data)
-              setIsLiveConnected(true)
-              setLoading(false)
-              if (onTracked) onTracked(data)
-            } else {
-              // Try API fallback for demo or seeded records
-              setTimeout(() => fetchFromApi(cleanRms), 0)
-            }
-          },
-          (err) => {
-            console.warn('[Firestore onSnapshot] Listening fallback:', err?.message)
-            setTimeout(() => fetchFromApi(cleanRms), 0)
-          }
-        )
-      } catch (err) {
-        console.warn('Direct listener init error, calling API fallback:', err)
-        setTimeout(() => fetchFromApi(cleanRms), 0)
+    const pollInterval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void fetchFromApi(cleanRms)
       }
-    } else {
-      setTimeout(() => fetchFromApi(cleanRms), 0)
-    }
+    }, 20000)
 
     return () => {
       clearTimeout(timer)
-      if (unsubscribe) unsubscribe()
+      clearInterval(pollInterval)
     }
-  }, [activeRms, fetchFromApi, onTracked])
+  }, [activeRms, fetchFromApi])
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -245,7 +219,7 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
             </span>
-            <span>{isLiveConnected ? 'Live Firestore Feed' : 'Real-Time Sync'}</span>
+            <span>{isLiveConnected ? 'Live Status Feed' : 'Real-Time Sync'}</span>
           </div>
         )}
       </div>

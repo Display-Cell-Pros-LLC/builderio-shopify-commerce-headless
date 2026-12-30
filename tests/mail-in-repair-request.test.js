@@ -45,9 +45,9 @@ describe('Mail-In Repair Request & Shipping Kit Form', () => {
     expect(content).toContain('Mandatory Pre-Flight Shipping SOP Checklist')
   })
 
-  test('form generates RMS tracking code and includes printable packing slip modal', () => {
+  test('form uses server-generated RMS tracking code and includes printable packing slip modal', () => {
     const content = fs.readFileSync(formPath, 'utf8')
-    expect(content).toContain('DCP-RMS-')
+    expect(content).toContain('apiJson?.rmsNumber')
     expect(content).toContain('ShowPackingSlipModal')
     expect(content).toContain('DisplayCellPros Lab Packing Slip')
     expect(content).toContain('data-testid="mail-in-repair-request-form"')

@@ -54,8 +54,6 @@ const CommandBlock = ({ cmd, desc }: { cmd: string, desc: string }) => (
 import { useAuth } from '../hooks/useAuth';
 import { useUserRole } from '../hooks/useUserRole';
 import { isAdminEmail } from '../lib/tribal/owner-allowlist';
-import { db } from '../lib/firebase';
-import { collection, query, onSnapshot, doc, updateDoc, deleteDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import SlackNotificationDashboard from './mcp/SlackNotificationDashboard';
 import { adminIdTokenHeaders } from '../lib/admin-id-token-header';
 
@@ -134,19 +132,44 @@ export default function AdminDashboard() {
     };
   }, [fbUser, getIdToken]);
 
-  // Listen for users only when verified allowlisted owner
+  // Poll /api/admin/users only when verified allowlisted owner
   useEffect(() => {
-    if (activeRole === 'owner' && isAdminEmail(activeEmail)) {
-      const q = query(collection(db, 'users'));
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const userList = snapshot.docs.map(d => d.data() as UserProfile);
-        setUsers(userList);
-      }, () => {
-        setUsers([]);
-      });
-      return () => unsubscribe();
+    if (!(activeRole === 'owner' && isAdminEmail(activeEmail))) return;
+
+    let mounted = true;
+    async function loadUsers() {
+      try {
+        const idToken = fbUser ? await getIdToken() : null;
+        const res = await fetch('/api/admin/users', {
+          method: 'GET',
+          headers: adminIdTokenHeaders(idToken),
+          credentials: 'same-origin',
+        });
+        if (!res.ok) {
+          if (mounted) setUsers([]);
+          return;
+        }
+        const json = await res.json();
+        if (mounted && json?.success && Array.isArray(json.users)) {
+          setUsers(json.users as UserProfile[]);
+        }
+      } catch {
+        if (mounted) setUsers([]);
+      }
     }
-  }, [activeRole, activeEmail]);
+
+    void loadUsers();
+    const poll = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void loadUsers();
+      }
+    }, 30000);
+
+    return () => {
+      mounted = false;
+      clearInterval(poll);
+    };
+  }, [activeRole, activeEmail, fbUser, getIdToken]);
 
   const updateUserRole = async (targetUid: string, targetEmail: string, newRole: string) => {
     if (!isAdminEmail(targetEmail) && newRole !== 'User') {
@@ -154,22 +177,32 @@ export default function AdminDashboard() {
       return;
     }
     try {
-      const userRef = doc(db, 'users', targetUid);
-      await updateDoc(userRef, {
-        role: newRole,
-        updatedAt: serverTimestamp()
+      const idToken = fbUser ? await getIdToken() : null;
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...adminIdTokenHeaders(idToken),
+        },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          targetUserId: targetUid,
+          targetEmail: targetEmail.trim().toLowerCase(),
+          targetRole: newRole,
+        }),
       });
-
-      const adminRef = doc(db, 'admins', targetUid);
-      if (newRole === 'owner' && isAdminEmail(targetEmail)) {
-        await setDoc(adminRef, { uid: targetUid, email: targetEmail.trim().toLowerCase() }, { merge: true });
-      } else {
-        await deleteDoc(adminRef);
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setStatusNotice(json?.error || 'Insufficient permissions to change user role.');
+        return;
       }
+      setUsers((prev) =>
+        prev.map((u) => (u.uid === targetUid ? { ...u, role: newRole as UserProfile['role'] } : u))
+      );
       setStatusNotice(`Updated ${targetEmail} to ${newRole}.`);
     } catch (err) {
       console.error('Failed to update role:', err);
-      setStatusNotice('Insufficient Firestore permissions to change user role.');
+      setStatusNotice('Failed to update user role.');
     }
   };
 

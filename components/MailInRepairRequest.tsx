@@ -22,8 +22,6 @@ import {
   Lock,
   FileText,
 } from 'lucide-react'
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
-import { db } from '../lib/firebase'
 import { compressImageFile } from '../lib/utils/image-compression'
 import { BUSINESS_INFO } from '../lib/business-info'
 import { MAIL_IN_SHIPPING_POLICY, MAIL_IN_TERMS } from '../lib/pricing/mail-in-policy'
@@ -200,10 +198,8 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
 
     setIsSubmitting(true)
     setSubmitError(null)
-    const rmsNumber = `DCP-RMS-${Math.floor(100000 + Math.random() * 900000)}`
 
     const repairRecord = {
-      rmsNumber,
       status: 'kit_requested',
       deviceModel: deviceModel.trim(),
       serialNumber: serialNumber.trim(),
@@ -224,77 +220,51 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
       updatedAt: new Date().toISOString(),
     }
 
-    let directSaved = false
     try {
-      // Also post to API proxy
-      let apiResponse: Response | null = null
-      let apiJson: any = null
-      try {
-        apiResponse = await fetch('/api/repair-requests', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            rmsNumber,
-            itemDetails: {
-              deviceBrand: 'Apple / Universal',
-              deviceModel: deviceModel.trim(),
-              serialOrImei: serialNumber.trim(),
-              symptoms: [issueDescription.trim()],
-              imageUrls,
-              passcodeProvided: passcode.trim(),
+      // Submit exclusively through the server API route; server generates RMS ID.
+      const apiResponse = await fetch('/api/repair-requests', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          itemDetails: {
+            deviceBrand: 'Apple / Universal',
+            deviceModel: deviceModel.trim(),
+            serialOrImei: serialNumber.trim(),
+            symptoms: [issueDescription.trim()],
+            imageUrls,
+            passcodeProvided: passcode.trim(),
+          },
+          shippingKit: {
+            recipientName: recipientName.trim(),
+            email: email.trim(),
+            phone: '555-019-2834',
+            address: {
+              street: street.trim() || '123 Tribal Way',
+              city: city.trim() || 'Window Rock',
+              state: state.trim() || 'AZ',
+              zip: zip.trim() || '86515',
             },
-            shippingKit: {
-              recipientName: recipientName.trim(),
-              email: email.trim(),
-              phone: '555-019-2834',
-              address: {
-                street: street.trim() || '123 Tribal Way',
-                city: city.trim() || 'Window Rock',
-                state: state.trim() || 'AZ',
-                zip: zip.trim() || '86515',
-              },
-              courierPreference: 'USPS_PRIORITY',
-              kitType: 'electrostatic_foam_mailer',
-            },
-            sopChecklist: {
-              backedUp: true,
-              locksDisabled: true,
-              batteryUnder30: true,
-              accessoriesRemoved: true,
-            },
-          }),
-        })
-        apiJson = await apiResponse.json().catch(() => null)
-      } catch (fetchErr) {
-        console.error('API request failed:', fetchErr)
-      }
+            courierPreference: 'USPS_PRIORITY',
+            kitType: 'electrostatic_foam_mailer',
+          },
+          sopChecklist: {
+            backedUp: true,
+            locksDisabled: true,
+            batteryUnder30: true,
+            accessoriesRemoved: true,
+          },
+        }),
+      })
+      const apiJson = await apiResponse.json().catch(() => null)
+      const finalRms = typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber.trim() ? apiJson.rmsNumber.trim() : null
 
-      const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
-
-      // Use a direct Firestore write only if the server did not save, avoiding duplicate records.
-      if (db && !apiSaved) {
-        try {
-          const docRef = doc(db, 'repair_requests', rmsNumber)
-          await setDoc(docRef, {
-            ...repairRecord,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-          directSaved = true
-        } catch (dbErr) {
-          console.warn('Direct Firestore write failed:', dbErr)
-        }
-      }
-
-      if (!apiSaved && !directSaved) {
+      if (!apiResponse.ok || apiJson?.success !== true || !finalRms) {
         setSubmitError(
           apiJson?.error ||
             `We could not save your mail-in repair request right now. Please call ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} for assistance.`
         )
         return
       }
-
-      const finalRms = (apiSaved && typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber) || rmsNumber
 
       // Clear draft upon successful submission
       try {

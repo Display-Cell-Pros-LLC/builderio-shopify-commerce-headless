@@ -18,8 +18,6 @@ import {
 } from 'recharts';
 import { ShieldAlert, ShieldCheck, AlertTriangle, Activity, Filter, RefreshCw, Lock, Zap, Download } from 'lucide-react';
 import { AdminGuard } from '../auth/AdminGuard';
-import { db } from '../../lib/firebase';
-import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 
 export interface SecurityEventLog {
   id: string;
@@ -72,24 +70,24 @@ export default function SecurityDashboard() {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [events, setEvents] = useState<SecurityEventLog[]>(INITIAL_EVENTS);
 
-  const loadEventsFromFirestore = useCallback(async (): Promise<SecurityEventLog[] | null> => {
+  const loadEventsFromApi = useCallback(async (): Promise<SecurityEventLog[] | null> => {
     try {
-      if (!db) return null;
-      const q = query(collection(db, 'security_events'), orderBy('timestamp', 'desc'), limit(50));
-      const snap = await getDocs(q);
-      if (snap.empty) return null;
-      return snap.docs.map((d) => {
-        const data = d.data() as Record<string, any>;
-        return {
-          id: d.id,
-          type: (data.type as SecurityEventLog['type']) || 'UNAUTHORIZED_ACCESS',
-          timestamp: String(data.timestamp || ''),
-          clientIp: String(data.clientIp || 'redacted'),
-          path: String(data.path || '/api/unknown'),
-          userAgent: String(data.userAgent || 'unknown'),
-          severity: (data.severity as SecurityEventLog['severity']) || 'medium',
-        };
+      const res = await fetch('/api/admin/security-events', {
+        method: 'GET',
+        credentials: 'same-origin',
       });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (!json?.success || !Array.isArray(json.events) || json.events.length === 0) return null;
+      return json.events.map((data: Record<string, any>, idx: number) => ({
+        id: String(data.id ?? idx),
+        type: (data.type as SecurityEventLog['type']) || 'UNAUTHORIZED_ACCESS',
+        timestamp: String(data.timestamp || ''),
+        clientIp: String(data.clientIp || 'redacted'),
+        path: String(data.path || '/api/unknown'),
+        userAgent: String(data.userAgent || 'unknown'),
+        severity: (data.severity as SecurityEventLog['severity']) || 'medium',
+      }));
     } catch {
       return null;
     }
@@ -97,7 +95,7 @@ export default function SecurityDashboard() {
 
   useEffect(() => {
     let cancelled = false;
-    loadEventsFromFirestore().then((loaded) => {
+    loadEventsFromApi().then((loaded) => {
       if (!cancelled && loaded) {
         setEvents(loaded);
       }
@@ -105,12 +103,12 @@ export default function SecurityDashboard() {
     return () => {
       cancelled = true;
     };
-  }, [loadEventsFromFirestore]);
+  }, [loadEventsFromApi]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const loaded = await loadEventsFromFirestore();
+      const loaded = await loadEventsFromApi();
       if (loaded) setEvents(loaded);
     } finally {
       setIsRefreshing(false);

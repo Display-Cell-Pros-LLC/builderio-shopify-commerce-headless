@@ -15,7 +15,7 @@ describe('MailInRepairRequest Component Final Verification', () => {
     expect(content).toContain('issueDescription')
     expect(content).toContain('passcode')
     expect(content).toContain('imageUrls')
-    expect(content).toContain("doc(db, 'repair_requests'")
+    expect(content).toContain("fetch('/api/repair-requests'")
     expect(content).toContain('compressImageFile')
     expect(content).toContain('Request a Shipping Kit')
     expect(content).not.toContain('Free Prepaid Shipping Kit')

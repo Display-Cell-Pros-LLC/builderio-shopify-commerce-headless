@@ -24,10 +24,9 @@ describe('MailInRepairRequest Component', () => {
     expect(content).toContain('Multi-Image Upload File Picker')
   })
 
-  test('saves data to Firestore collection named repair_requests', () => {
+  test('submits repair requests through /api/repair-requests server endpoint', () => {
     const content = fs.readFileSync(componentPath, 'utf8')
-    expect(content).toContain("doc(db, 'repair_requests',")
-    expect(content).toContain('setDoc')
-    expect(content).toContain('repair_requests')
+    expect(content).toContain("fetch('/api/repair-requests'")
+    expect(content).not.toContain('firebase/firestore')
   })
 })
