@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, createContext, useContext, startTransition } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
+import type { ReactNode } from 'react';
+import { useCallback, useMemo } from 'react';
+import { useUserRole } from './useUserRole';
 
 // SHA-256 hashes of the two authorized owner emails so addresses are not exposed in client JS.
 const OWNER_EMAIL_SHA256_ALLOWLIST = new Set([
@@ -19,8 +20,18 @@ export async function isBootstrapOwnerEmail(email: string | null | undefined): P
 
 export type UserRole = 'owner' | 'User' | null;
 
-interface AuthContextType {
-  user: FirebaseUser | null;
+export interface AuthUser {
+  sub: string;
+  /** Alias for Auth0 `sub` so legacy callers reading `user.uid` continue to work during migration. */
+  uid: string;
+  email: string | null;
+  emailVerified: boolean;
+  displayName: string | null;
+  photoURL: string | null;
+}
+
+export interface AuthContextType {
+  user: AuthUser | null;
   role: UserRole;
   isVerifiedOwner: boolean;
   loading: boolean;
@@ -29,217 +40,57 @@ interface AuthContextType {
   getIdToken: () => Promise<string | null>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-/** Routes that always need Firebase Auth at load (owner/admin/wholesale/account areas). */
-const AUTH_ROUTE_PREFIXES = ['/account', '/admin', '/wholesale', '/compliance', '/dashboard', '/staff'];
-
 /**
- * Firebase (app + auth + firestore) is ~190 KB of JS plus a ~90 KB auth iframe.
- * Most shoppers never sign in, so it is loaded only when needed:
- *  - on auth routes,
- *  - when this browser already has a persisted Firebase session, or
- *  - when login() is called.
+ * Pass-through kept for backward compatibility; Auth0Provider in pages/_app.tsx
+ * is now the single auth provider.
  */
-async function hasPersistedFirebaseSession(): Promise<boolean> {
-  try {
-    const idb = (globalThis as any).indexedDB;
-    if (idb && typeof idb.databases === 'function') {
-      const dbs: Array<{ name?: string }> = await idb.databases();
-      return dbs.some((d) => d.name === 'firebaseLocalStorageDb');
-    }
-    return true;
-  } catch {
-    return true;
-  }
+export function AuthProvider({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }
 
-function loadFirebase() {
-  return Promise.all([
-    import('../lib/firebase'),
-    import('firebase/auth'),
-    import('firebase/firestore'),
-  ]);
-}
+export function useAuth(): AuthContextType {
+  const {
+    user: auth0User,
+    role: rawRole,
+    isVerifiedOwner,
+    isLoading,
+    login: auth0Login,
+    logout: auth0Logout,
+  } = useUserRole();
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<FirebaseUser | null>(null);
-  const [role, setRole] = useState<UserRole>(null);
-  const [isVerifiedOwner, setIsVerifiedOwner] = useState<boolean>(false);
-  const [loading, setLoading] = useState(true);
-  const started = useRef<Promise<void> | null>(null);
-  const cleanup = useRef<(() => void) | null>(null);
-
-  const start = useCallback(() => {
-    if (started.current) return started.current;
-    started.current = loadFirebase().then(([fb, authMod, fs]) => {
-      const { auth, db } = fb;
-      const { onAuthStateChanged } = authMod;
-      const { doc, onSnapshot, setDoc, serverTimestamp } = fs;
-      let unsubRole: (() => void) | null = null;
-
-      const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-        unsubRole?.();
-        unsubRole = null;
-        startTransition(() => {
-          setUser(currentUser);
-        });
-
-        if (currentUser) {
-          // Strictly enforce verified email
-          if (!currentUser.emailVerified) {
-            console.warn('[Auth] User email not verified.');
-            startTransition(() => {
-              setRole(null);
-              setIsVerifiedOwner(false);
-              setLoading(false);
-            });
-            return;
-          }
-
-          const ownerMatch = await isBootstrapOwnerEmail(currentUser.email);
-          const userDocRef = doc(db, 'users', currentUser.uid);
-
-          // Listen for real-time role changes
-          unsubRole = onSnapshot(userDocRef, async (docSnap) => {
-            if (docSnap.exists()) {
-              const storedRole = String(docSnap.data().role || '');
-              const effectiveRole: UserRole = ownerMatch && (storedRole === 'owner' || storedRole === 'Admin' || storedRole === 'admin')
-                ? 'owner'
-                : ownerMatch
-                  ? 'owner'
-                  : 'User';
-
-              // Ensure allowlisted owner is indexed in /admins/{uid}
-              if (ownerMatch && storedRole !== 'owner') {
-                try {
-                  await setDoc(doc(db, 'admins', currentUser.uid), { uid: currentUser.uid }, { merge: true });
-                } catch {
-                  // Handled gracefully by rules if unpermitted
-                }
-              }
-
-              startTransition(() => {
-                setRole(effectiveRole);
-                setIsVerifiedOwner(ownerMatch);
-                setLoading(false);
-              });
-            } else {
-              // First-time registration: strictly 'owner' only if allowlisted, otherwise 'User' (never technician/admin)
-              const initialRole: UserRole = ownerMatch ? 'owner' : 'User';
-
-              try {
-                await setDoc(userDocRef, {
-                  uid: currentUser.uid,
-                  email: (currentUser.email || '').trim().toLowerCase(),
-                  role: initialRole,
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
-                });
-
-                if (ownerMatch) {
-                  await setDoc(doc(db, 'admins', currentUser.uid), { uid: currentUser.uid });
-                }
-
-                startTransition(() => {
-                  setRole(initialRole);
-                  setIsVerifiedOwner(ownerMatch);
-                });
-              } catch (err) {
-                console.error('[Auth] Failed to register user profile:', err);
-                startTransition(() => {
-                  setRole(ownerMatch ? 'owner' : null);
-                  setIsVerifiedOwner(ownerMatch);
-                });
-              } finally {
-                startTransition(() => {
-                  setLoading(false);
-                });
-              }
-            }
-          }, (err) => {
-            console.error('[Auth] Role listener error:', err);
-            startTransition(() => {
-              setRole(ownerMatch ? 'owner' : null);
-              setIsVerifiedOwner(ownerMatch);
-              setLoading(false);
-            });
-          });
-        } else {
-          startTransition(() => {
-            setRole(null);
-            setIsVerifiedOwner(false);
-            setLoading(false);
-          });
-        }
-      });
-
-      cleanup.current = () => {
-        unsubRole?.();
-        unsubscribe();
-      };
-    }).catch((err) => {
-      console.error('[Auth] Failed to load Firebase:', err);
-      started.current = null;
-      startTransition(() => {
-        setIsVerifiedOwner(false);
-        setLoading(false);
-      });
-    });
-    return started.current;
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const path = typeof window !== 'undefined' ? window.location.pathname : '/';
-    const onAuthRoute = AUTH_ROUTE_PREFIXES.some((p) => path === p || path.startsWith(p + '/'));
-    (onAuthRoute ? Promise.resolve(true) : hasPersistedFirebaseSession()).then((needed) => {
-      if (cancelled) return;
-      if (needed) {
-        start();
-      } else {
-        startTransition(() => setLoading(false));
-      }
-    });
-    return () => {
-      cancelled = true;
-      cleanup.current?.();
+  const user = useMemo<AuthUser | null>(() => {
+    if (!auth0User) return null;
+    const sub = String(auth0User.sub || (auth0User.email ? `auth0|${auth0User.email}` : ''));
+    if (!sub) return null;
+    return {
+      sub,
+      uid: sub,
+      email: typeof auth0User.email === 'string' ? auth0User.email : null,
+      emailVerified: auth0User.email_verified === true,
+      displayName: typeof auth0User.name === 'string' ? auth0User.name : null,
+      photoURL: typeof auth0User.picture === 'string' ? auth0User.picture : null,
     };
-  }, [start]);
+  }, [auth0User]);
 
-  const login = async () => {
-    await start();
-    const { signInWithGoogle } = await import('../lib/firebase');
-    await signInWithGoogle();
+  const role: UserRole = isVerifiedOwner ? 'owner' : rawRole ? 'User' : null;
+
+  const login = useCallback(async () => {
+    auth0Login();
+  }, [auth0Login]);
+
+  const logout = useCallback(async () => {
+    auth0Logout();
+  }, [auth0Logout]);
+
+  const getIdToken = useCallback(async () => null, []);
+
+  return {
+    user,
+    role,
+    isVerifiedOwner,
+    loading: isLoading,
+    login,
+    logout,
+    getIdToken,
   };
-
-  const logout = async () => {
-    if (!started.current) return;
-    await started.current;
-    const [{ auth }, { signOut }] = await Promise.all([import('../lib/firebase'), import('firebase/auth')]);
-    await signOut(auth);
-  };
-
-  const getIdToken = useCallback(async (): Promise<string | null> => {
-    if (!user) return null;
-    try {
-      return await user.getIdToken();
-    } catch {
-      return null;
-    }
-  }, [user]);
-
-  return (
-    <AuthContext.Provider value={{ user, role, isVerifiedOwner, loading, login, logout, getIdToken }}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
 }
