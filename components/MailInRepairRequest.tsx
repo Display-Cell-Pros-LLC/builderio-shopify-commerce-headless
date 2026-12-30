@@ -25,6 +25,7 @@ import {
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../lib/firebase'
 import { compressImageFile } from '../lib/utils/image-compression'
+import { BUSINESS_INFO } from '../lib/business-info'
 import { MAIL_IN_SHIPPING_POLICY, MAIL_IN_TERMS } from '../lib/pricing/mail-in-policy'
 
 export interface MailInRepairRequestProps {
@@ -60,6 +61,7 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
 
   // Submission & receipt state
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [submissionResult, setSubmissionResult] = useState<{
     success: boolean
     rmsNumber: string
@@ -197,6 +199,7 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
     }
 
     setIsSubmitting(true)
+    setSubmitError(null)
     const rmsNumber = `DCP-RMS-${Math.floor(100000 + Math.random() * 900000)}`
 
     const repairRecord = {
@@ -221,52 +224,77 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
       updatedAt: new Date().toISOString(),
     }
 
+    let directSaved = false
     try {
-      // Save directly to Firestore collection named 'repair_requests'
+      // Save directly to Firestore collection named 'repair_requests' (works for signed-in verified users)
       if (db) {
-        const docRef = doc(db, 'repair_requests', rmsNumber)
-        await setDoc(docRef, {
-          ...repairRecord,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
+        try {
+          const docRef = doc(db, 'repair_requests', rmsNumber)
+          await setDoc(docRef, {
+            ...repairRecord,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+          directSaved = true
+        } catch (dbErr) {
+          console.warn('Direct Firestore write failed:', dbErr)
+        }
       }
 
-      // Also post to API proxy fallback
-      await fetch('/api/repair-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rmsNumber,
-          itemDetails: {
-            deviceBrand: 'Apple / Universal',
-            deviceModel: deviceModel.trim(),
-            serialOrImei: serialNumber.trim(),
-            symptoms: [issueDescription.trim()],
-            imageUrls,
-            passcodeProvided: passcode.trim(),
-          },
-          shippingKit: {
-            recipientName: recipientName.trim(),
-            email: email.trim(),
-            phone: '555-019-2834',
-            address: {
-              street: street.trim() || '123 Tribal Way',
-              city: city.trim() || 'Window Rock',
-              state: state.trim() || 'AZ',
-              zip: zip.trim() || '86515',
+      // Also post to API proxy
+      let apiResponse: Response | null = null
+      let apiJson: any = null
+      try {
+        apiResponse = await fetch('/api/repair-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rmsNumber,
+            itemDetails: {
+              deviceBrand: 'Apple / Universal',
+              deviceModel: deviceModel.trim(),
+              serialOrImei: serialNumber.trim(),
+              symptoms: [issueDescription.trim()],
+              imageUrls,
+              passcodeProvided: passcode.trim(),
             },
-            courierPreference: 'USPS_PRIORITY',
-            kitType: 'electrostatic_foam_mailer',
-          },
-          sopChecklist: {
-            backedUp: true,
-            locksDisabled: true,
-            batteryUnder30: true,
-            accessoriesRemoved: true,
-          },
-        }),
-      })
+            shippingKit: {
+              recipientName: recipientName.trim(),
+              email: email.trim(),
+              phone: '555-019-2834',
+              address: {
+                street: street.trim() || '123 Tribal Way',
+                city: city.trim() || 'Window Rock',
+                state: state.trim() || 'AZ',
+                zip: zip.trim() || '86515',
+              },
+              courierPreference: 'USPS_PRIORITY',
+              kitType: 'electrostatic_foam_mailer',
+            },
+            sopChecklist: {
+              backedUp: true,
+              locksDisabled: true,
+              batteryUnder30: true,
+              accessoriesRemoved: true,
+            },
+          }),
+        })
+        apiJson = await apiResponse.json().catch(() => null)
+      } catch (fetchErr) {
+        console.error('API request failed:', fetchErr)
+      }
+
+      const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
+
+      if (!apiSaved && !directSaved) {
+        setSubmitError(
+          apiJson?.error ||
+            `We could not save your mail-in repair request right now. Please call ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} for assistance.`
+        )
+        return
+      }
+
+      const finalRms = (apiSaved && typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber) || rmsNumber
 
       // Clear draft upon successful submission
       try {
@@ -277,21 +305,18 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
 
       setSubmissionResult({
         success: true,
-        rmsNumber,
-        record: repairRecord,
+        rmsNumber: finalRms,
+        record: { ...repairRecord, rmsNumber: finalRms },
       })
 
       if (onSubmitted) {
-        onSubmitted(rmsNumber)
+        onSubmitted(finalRms)
       }
     } catch (err: any) {
-      console.error('Error saving repair request to Firestore:', err)
-      // Fallback local display
-      setSubmissionResult({
-        success: true,
-        rmsNumber,
-        record: repairRecord,
-      })
+      console.error('Error saving repair request:', err)
+      setSubmitError(
+        `We could not save your mail-in repair request right now. Your details are still here—please call ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} so we can help you.`
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -633,6 +658,28 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
               </div>
             )}
           </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              data-testid="mail-in-submit-error"
+              className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 space-y-2"
+            >
+              <p className="font-bold">We could not save your mail-in repair request.</p>
+              <p>{submitError}</p>
+              <p>
+                Please call{' '}
+                <a href={BUSINESS_INFO.phoneHref} className="underline font-semibold">
+                  {BUSINESS_INFO.phoneDisplay}
+                </a>{' '}
+                or email{' '}
+                <a href={`mailto:${BUSINESS_INFO.email}`} className="underline font-semibold">
+                  {BUSINESS_INFO.email}
+                </a>{' '}
+                so we can help you right away.
+              </p>
+            </div>
+          )}
 
           {/* Submit Button */}
           <div className="flex justify-end pt-2">

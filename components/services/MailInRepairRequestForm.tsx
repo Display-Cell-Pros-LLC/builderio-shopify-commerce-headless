@@ -36,6 +36,7 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../../lib/firebase'
 import { useAuth } from '../../hooks/useAuth'
 import { compressImageFile } from '../../lib/utils/image-compression'
+import { BUSINESS_INFO } from '../../lib/business-info'
 import {
   MAIL_IN_ACCEPT_LABEL,
   MAIL_IN_FORM_ONLY_SENTENCE,
@@ -120,6 +121,7 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
 
   // Async submission states
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const [submissionResult, setSubmissionResult] = useState<{
     success: boolean
     rmsNumber: string
@@ -250,6 +252,7 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
     }
 
     setIsSubmitting(true)
+    setSubmitError(null)
     const generatedRms = `DCP-RMS-${Math.floor(100000 + Math.random() * 900000)}`
 
     const payload = {
@@ -294,8 +297,9 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
       },
     }
 
+    let directSaved = false
     try {
-      // 1. Write to Firestore if client SDK is ready
+      // 1. Write to Firestore if client SDK is ready (works for signed-in verified users)
       if (db) {
         try {
           const docRef = doc(db, 'repair_requests', generatedRms)
@@ -304,45 +308,59 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           })
+          directSaved = true
         } catch (dbErr) {
           console.warn('[Firestore Direct Write Warning]:', dbErr)
         }
       }
 
-      // 2. Call API route for backup server persistence & email queue
-      const apiResponse = await fetch('/api/repair-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
+      // 2. Call API route for server persistence
+      let apiResponse: Response | null = null
+      let apiJson: any = null
+      try {
+        apiResponse = await fetch('/api/repair-requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        })
+        apiJson = await apiResponse.json().catch(() => null)
+      } catch (fetchErr) {
+        console.error('API request failed:', fetchErr)
+      }
 
-      // The server rejects a request that does not record acceptance of the fee terms
-      // (and other invalid requests). Do not show a success screen for a rejected request.
-      if (apiResponse.status === 400) {
-        const rejection = await apiResponse.json().catch(() => null)
-        alert(rejection?.error || 'We could not accept this request. Please check the form and the agreement box.')
+      // The server rejects invalid requests (e.g. missing terms acceptance).
+      if (apiResponse?.status === 400) {
+        const errMsg = apiJson?.error || 'We could not accept this request. Please check the form and the agreement box.'
+        setSubmitError(errMsg)
+        alert(errMsg)
         return
       }
 
+      const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
+      if (!apiSaved && !directSaved) {
+        setSubmitError(
+          apiJson?.error ||
+            `We could not save your mail-in repair request right now. Your details are still below—please call us at ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} so we can get your kit started.`
+        )
+        return
+      }
+
+      const finalRms = (apiSaved && typeof apiJson?.rmsNumber === 'string' && apiJson.rmsNumber) || generatedRms
       setSubmissionResult({
         success: true,
-        rmsNumber: generatedRms,
-        message: `Your shipping kit request has been placed under RMS Tracking #${generatedRms}.`,
-        record: payload,
+        rmsNumber: finalRms,
+        message: `Your shipping kit request has been placed under RMS Tracking #${finalRms}.`,
+        record: { ...payload, rmsNumber: finalRms },
       })
 
       if (onSubmitted) {
-        onSubmitted(generatedRms)
+        onSubmitted(finalRms)
       }
     } catch (err: any) {
       console.error('Submission failed:', err)
-      // Fallback local display
-      setSubmissionResult({
-        success: true,
-        rmsNumber: generatedRms,
-        message: `Your shipping kit request has been recorded locally under RMS Tracking #${generatedRms}.`,
-        record: payload,
-      })
+      setSubmitError(
+        `We could not submit your mail-in repair request right now. Your information has not been lost—please call ${BUSINESS_INFO.phoneDisplay} or email ${BUSINESS_INFO.email} for immediate assistance.`
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -1059,6 +1077,28 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
               </div>
             </div>
           </div>
+
+          {submitError && (
+            <div
+              role="alert"
+              data-testid="mail-in-submit-error"
+              className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 space-y-2"
+            >
+              <p className="font-bold">We could not save your mail-in repair request.</p>
+              <p>{submitError}</p>
+              <p>
+                Please call{' '}
+                <a href={BUSINESS_INFO.phoneHref} className="underline font-semibold">
+                  {BUSINESS_INFO.phoneDisplay}
+                </a>{' '}
+                or email{' '}
+                <a href={`mailto:${BUSINESS_INFO.email}`} className="underline font-semibold">
+                  {BUSINESS_INFO.email}
+                </a>{' '}
+                so we can help you right away.
+              </p>
+            </div>
+          )}
 
           {/* Diagnostic fee & cancellation terms: bold, directly above the final submit button */}
           <div

@@ -159,7 +159,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       JSON.stringify({ rmsNumber, accepted: termsAcceptance.accepted, acceptedAt: termsAcceptance.acceptedAt, termsVersion: termsAcceptance.termsVersion })
     )
 
-    // Write to Firestore if connected
+    // Write to Firestore; fail loudly if the request could not be persisted.
+    let persisted = false
     if (db) {
       try {
         const docRef = doc(db, 'repair_requests', rmsNumber)
@@ -168,9 +169,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
+        persisted = true
       } catch (firestoreErr: any) {
-        console.warn('[RepairRequests API] Firestore write warning:', firestoreErr?.message)
+        console.error('[RepairRequests API] Firestore write failed:', firestoreErr?.message)
       }
+    }
+
+    if (!persisted) {
+      return res.status(503).json({
+        success: false,
+        error: 'We could not save your mail-in repair request right now. Please try again or contact us directly.',
+      })
     }
 
     return res.status(200).json({
