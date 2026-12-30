@@ -2,11 +2,13 @@ import type { NextApiRequest, NextApiResponse } from 'next'
 import { db } from '../../../lib/firebase'
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { isAdminSession } from '../../../lib/tribal/admin-auth'
+import { shouldUsePostgres, shouldUseFirestore } from '../../../lib/db/platform-db'
+import { upsertAppUserPg } from '../../../lib/db/platform-store'
 
 /**
  * Auth0 Action Webhook / Middleware for Persona Sync
  * Synchronizes Auth0 verified user profile data (email, phone, email_verified, logins count)
- * into Firestore records for Persona verification workflows.
+ * into Postgres (and/or Firestore during dual-write) for Persona verification workflows.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   res.setHeader('Cache-Control', 'no-store')
@@ -26,21 +28,55 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(400).json({ success: false, error: 'userId and email are required for profile sync.' })
     }
 
-    if (db) {
-      const userRef = doc(db, 'auth0_users', userId)
-      await setDoc(
-        userRef,
-        {
-          userId,
-          email: email.trim().toLowerCase(),
+    const normalizedEmail = String(email).trim().toLowerCase()
+    let persistedPg = false
+
+    if (shouldUsePostgres()) {
+      try {
+        persistedPg = await upsertAppUserPg({
+          auth0Sub: String(userId),
+          email: normalizedEmail,
           emailVerified: Boolean(emailVerified),
           phoneNumber: phoneNumber || null,
           name: name || 'User',
-          loginsCount: loginsCount || 1,
-          lastSyncedAt: serverTimestamp(),
-        },
-        { merge: true }
-      )
+          loginsCount: Number(loginsCount) || 1,
+        })
+      } catch (pgErr: any) {
+        console.warn('[api/auth/sync-persona] Postgres upsert warning:', pgErr?.message)
+        if (!shouldUseFirestore()) {
+          return res.status(500).json({ success: false, error: 'Failed to synchronize Auth0 profile.' })
+        }
+      }
+    }
+
+    let persistedFs = false
+    if (shouldUseFirestore() && db) {
+      try {
+        const userRef = doc(db, 'auth0_users', userId)
+        await setDoc(
+          userRef,
+          {
+            userId,
+            email: normalizedEmail,
+            emailVerified: Boolean(emailVerified),
+            phoneNumber: phoneNumber || null,
+            name: name || 'User',
+            loginsCount: loginsCount || 1,
+            lastSyncedAt: serverTimestamp(),
+          },
+          { merge: true }
+        )
+        persistedFs = true
+      } catch (fsErr: any) {
+        if (!persistedPg) throw fsErr
+      }
+    }
+
+    if (!persistedPg && !persistedFs) {
+      return res.status(503).json({
+        success: false,
+        error: 'Failed to persist Auth0 profile synchronization.',
+      })
     }
 
     return res.status(200).json({
