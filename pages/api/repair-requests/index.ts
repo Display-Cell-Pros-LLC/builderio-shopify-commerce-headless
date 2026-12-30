@@ -206,8 +206,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (shouldUseFirestore() && db) {
       try {
         const docRef = doc(db, 'repair_requests', rmsNumber)
+        // firestore.rules allows only the existing fields; claimedByUid carries the verified claimant.
+        const { claimedBySub: _claimedBySub, ...firestoreRecord } = repairRecord
         await setDoc(docRef, {
-          ...repairRecord,
+          ...firestoreRecord,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })

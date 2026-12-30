@@ -299,21 +299,6 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
 
     let directSaved = false
     try {
-      // 1. Write to Firestore if client SDK is ready (works for signed-in verified users)
-      if (db) {
-        try {
-          const docRef = doc(db, 'repair_requests', generatedRms)
-          await setDoc(docRef, {
-            ...payload,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-          directSaved = true
-        } catch (dbErr) {
-          console.warn('[Firestore Direct Write Warning]:', dbErr)
-        }
-      }
-
       // 2. Call API route for server persistence
       let apiResponse: Response | null = null
       let apiJson: any = null
@@ -337,6 +322,21 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
       }
 
       const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
+      // Use a direct Firestore write only if the server did not save, avoiding duplicate records.
+      if (db && !apiSaved) {
+        try {
+          const docRef = doc(db, 'repair_requests', generatedRms)
+          await setDoc(docRef, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+          directSaved = true
+        } catch (dbErr) {
+          console.warn('[Firestore Direct Write Warning]:', dbErr)
+        }
+      }
+
       if (!apiSaved && !directSaved) {
         setSubmitError(
           apiJson?.error ||

@@ -238,4 +238,27 @@ describe('Phase 1 Hardening: all 3 modes with Firestore denied, overwrite preven
     expect(src).toContain('export async function upsertRepairRequestBackfillPg')
     expect(src).toContain('EXCLUDED.updated_at')
   })
+  test.each(['firestore', 'dual'])('POST /api/repair-requests writes only Firestore-allowed fields in %s mode', (backend) => {
+    const out = runRoute('pages/api/repair-requests/index.ts', { method: 'POST', body: VALID_REPAIR }, {
+      backend,
+      fsMode: 'ok',
+      pgMode: backend === 'dual' ? 'ok' : 'none',
+      adminSession: true,
+    })
+    expect(out.statusCode).toBe(200)
+    expect(out.fsWrites).toHaveLength(1)
+    const rules = fs.readFileSync(path.join(repoRoot, 'firestore.rules'), 'utf8')
+    const validation = rules.slice(rules.indexOf('function isValidRepairRequest'))
+    const allowed = [...validation.slice(validation.indexOf('data.keys().hasOnly([')).split('])')[0].matchAll(/'([^']+)'/g)].map((m) => m[1])
+    expect(allowed.length).toBeGreaterThan(0)
+    const written = out.fsWrites[0].data
+    expect(Object.keys(written).filter((key) => !allowed.includes(key))).toEqual([])
+    expect(written.claimedByUid).toBe('auth0|owner1')
+    expect(out.fsWrites[0].ref.id).not.toBe(VALID_REPAIR.rmsNumber)
+    if (backend === 'dual') {
+      expect(out.pgWrites[0].claimedBySub).toBe('auth0|owner1')
+      expect(out.pgWrites[0].rmsNumber).toBe(written.rmsNumber)
+    }
+  })
+
 })
