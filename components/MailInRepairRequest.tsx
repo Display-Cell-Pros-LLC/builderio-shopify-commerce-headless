@@ -659,6 +659,28 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
             )}
           </div>
 
+          {submitError && (
+            <div
+              role="alert"
+              data-testid="mail-in-submit-error"
+              className="rounded-xl border border-red-300 bg-red-50 p-4 text-xs text-red-900 space-y-2"
+            >
+              <p className="font-bold">We could not save your mail-in repair request.</p>
+              <p>{submitError}</p>
+              <p>
+                Please call{' '}
+                <a href={BUSINESS_INFO.phoneHref} className="underline font-semibold">
+                  {BUSINESS_INFO.phoneDisplay}
+                </a>{' '}
+                or email{' '}
+                <a href={`mailto:${BUSINESS_INFO.email}`} className="underline font-semibold">
+                  {BUSINESS_INFO.email}
+                </a>{' '}
+                so we can help you right away.
+              </p>
+            </div>
+          )}
+
           {/* Submit Button */}
           <div className="flex justify-end pt-2">
             <button

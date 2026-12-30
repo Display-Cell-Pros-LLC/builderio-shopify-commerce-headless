@@ -118,3 +118,30 @@ describe('Standalone fix: repair form and API never claim success when nothing w
     expect(catchBlock).not.toContain('success: true')
   })
 })
+
+describe('Both mail-in forms render a visible save error with contact details', () => {
+  test.each([
+    'components/MailInRepairRequest.tsx',
+    'components/services/MailInRepairRequestForm.tsx',
+  ])('%s renders the submission error', (file) => {
+    const src = fs.readFileSync(path.join(repoRoot, file), 'utf8')
+    const ts = require('typescript')
+    const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    let alertText = ''
+    function visit(node) {
+      if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+        node.left.getText(sf) === 'submitError'
+      ) {
+        alertText = node.right.getText(sf)
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+    expect(alertText).toContain('role="alert"')
+    expect(alertText).toContain('{submitError}')
+    expect(alertText).toContain('BUSINESS_INFO.phoneDisplay')
+    expect(alertText).toContain('BUSINESS_INFO.email')
+  })
+})
