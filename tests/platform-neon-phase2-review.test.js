@@ -1,0 +1,46 @@
+const fs = require('node:fs')
+const path = require('node:path')
+
+const repoRoot = path.resolve(__dirname, '..')
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8')
+
+describe('Phase 2 review fixes', () => {
+  test('legacy mail-in component requires an explicit terms checkbox and sends that value', () => {
+    const src = read('components/MailInRepairRequest.tsx')
+    expect(src).toContain('data-testid="mail-in-terms-checkbox"')
+    expect(src).toContain('termsAcceptance: { accepted: termsAccepted }')
+    expect(src).not.toContain('termsAcceptance: { accepted: true }')
+    expect(src).toContain('useState<boolean>(false)')
+  })
+
+  test('security dashboard sends the Firebase owner ID token on the dedicated header', () => {
+    const src = read('components/security/SecurityDashboard.tsx')
+    expect(src).toContain("fetch('/api/admin/security-events'")
+    expect(src).toContain('adminIdTokenHeaders(idToken)')
+    expect(src).toContain('getIdToken()')
+  })
+
+  test('repair tracker renders the customer-safe summary and not private record fields', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    expect(src).toContain("record.deviceModel || 'Device'")
+    expect(src).toContain('record.updatedAt')
+    expect(src).not.toContain('record.itemDetails')
+    expect(src).not.toContain('record.shippingKit')
+    expect(src).not.toContain('record.technicianLog')
+    expect(src).not.toContain('Not Provided')
+  })
+
+  test('repair tracker clears a previous error after a successful lookup', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    const success = src.indexOf('if (res.ok && json.success && json.record)')
+    expect(success).toBeGreaterThan(-1)
+    expect(src.slice(success, success + 220)).toContain("setErrorMessage('')")
+  })
+
+  test('repair tracker ignores stale responses and aborts in-flight requests', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    expect(src).toContain('new AbortController()')
+    expect(src).toContain('if (!isCurrent()) return')
+    expect(src).toContain('activeController.current?.abort()')
+  })
+})

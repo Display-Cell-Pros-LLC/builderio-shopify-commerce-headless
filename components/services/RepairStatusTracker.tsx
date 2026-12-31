@@ -16,7 +16,6 @@ import {
   Copy,
   Check,
   ExternalLink,
-  ZoomIn,
   X,
   RefreshCw,
   MapPin,
@@ -115,31 +114,46 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
   const [previewImg, setPreviewImg] = useState<string | null>(null)
   const [isLiveConnected, setIsLiveConnected] = useState<boolean>(false)
 
+  const requestSeq = React.useRef(0)
+  const activeController = React.useRef<AbortController | null>(null)
+
   const fetchFromApi = React.useCallback(async (rms: string) => {
+    const seq = ++requestSeq.current
+    activeController.current?.abort()
+    const controller = new AbortController()
+    activeController.current = controller
+    const isCurrent = () => seq === requestSeq.current && !controller.signal.aborted
     try {
-      const res = await fetch(`/api/repair-requests/${encodeURIComponent(rms)}`)
+      const res = await fetch('/api/repair-requests/' + encodeURIComponent(rms), {
+        signal: controller.signal,
+      })
       const json = await res.json()
+      if (!isCurrent()) return
       if (res.ok && json.success && json.record) {
         setRecord(json.record)
-        setIsLiveConnected(false)
+        setErrorMessage('')
+        setIsLiveConnected(true)
         if (onTracked) onTracked(json.record)
       } else {
         setRecord(null)
         setErrorMessage(
-          json.error || `No repair request found for RMS #${rms}. Please verify your tracking number.`
+          json.error || ('No repair request found for RMS #' + rms + '. Please verify your tracking number.')
         )
       }
     } catch {
+      if (!isCurrent()) return
       setRecord(null)
       setErrorMessage('Could not connect to tracking server. Please check your network connection.')
     } finally {
-      setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [onTracked])
 
   // Visibility-aware API polling (20s interval) against /api/repair-requests/[rms]
   useEffect(() => {
     if (!activeRms.trim()) {
+      requestSeq.current += 1
+      activeController.current?.abort()
       const timer = setTimeout(() => {
         setRecord(null)
         setIsLiveConnected(false)
@@ -163,6 +177,8 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
     return () => {
       clearTimeout(timer)
       clearInterval(pollInterval)
+      requestSeq.current += 1
+      activeController.current?.abort()
     }
   }, [activeRms, fetchFromApi])
 
@@ -296,9 +312,6 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
                     {copiedRms ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
                   </button>
                 </div>
-                <p className="text-xs text-neutral-600 mt-1">
-                  Customer: <strong>{record.shippingKit?.recipientName}</strong> ({record.shippingKit?.email})
-                </p>
               </div>
 
               <div className="sm:text-right">
@@ -308,11 +321,6 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
                 <span className="text-sm font-bold text-emerald-800">
                   {record.estimatedCompletion || 'Within 24–48 hours of intake'}
                 </span>
-                {record.shippingKit?.inboundTracking && (
-                  <span className="text-[11px] text-neutral-500 font-mono block mt-0.5">
-                    Tracking: {record.shippingKit.inboundTracking}
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -404,66 +412,17 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
                 <div>
                   <span className="text-neutral-500 block text-[11px]">Device Model</span>
                   <strong className="text-neutral-900">
-                    {record.itemDetails?.deviceBrand} {record.itemDetails?.deviceModel}
+                    {record.deviceModel || 'Device'}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-neutral-500 block text-[11px]">Serial / IMEI</span>
-                  <strong className="text-neutral-900 font-mono">
-                    {record.itemDetails?.serialOrImei || 'Not Provided'}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-neutral-500 block text-[11px]">Reported Faults</span>
+                  <span className="text-neutral-500 block text-[11px]">Last Updated</span>
                   <strong className="text-neutral-900">
-                    {record.itemDetails?.symptoms?.join(', ') || 'Diagnostic Triage'}
-                  </strong>
-                </div>
-                <div>
-                  <span className="text-neutral-500 block text-[11px]">Cosmetic Condition</span>
-                  <strong className="text-neutral-900">
-                    {record.itemDetails?.cosmeticCondition || 'Standard'}
+                    {record.updatedAt ? new Date(record.updatedAt).toLocaleString() : 'Not available'}
                   </strong>
                 </div>
               </div>
 
-              {record.itemDetails?.notes && (
-                <div className="pt-3 border-t border-neutral-200">
-                  <span className="text-neutral-500 block text-[11px] font-semibold">Customer Issue Description:</span>
-                  <p className="text-neutral-700 text-xs italic mt-0.5 bg-white p-2.5 rounded-lg border border-neutral-200">
-                    &quot;{record.itemDetails.notes}&quot;
-                  </p>
-                </div>
-              )}
-
-              {/* Uploaded Diagnostic Photos */}
-              {record.itemDetails?.imageUrls && record.itemDetails.imageUrls.length > 0 && (
-                <div className="pt-3 border-t border-neutral-200">
-                  <span className="text-neutral-500 block text-[11px] font-semibold mb-2">
-                    Customer Diagnostic Photos ({record.itemDetails.imageUrls.length}):
-                  </span>
-                  <div className="grid grid-cols-4 gap-2">
-                    {record.itemDetails.imageUrls.map((url: string, i: number) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setPreviewImg(url)}
-                        className="relative group rounded-lg border border-neutral-200 overflow-hidden bg-neutral-200 aspect-4/3 shadow-2xs hover:opacity-90 transition-opacity cursor-pointer"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={url}
-                          alt={`Uploaded Photo ${i + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
-                          <ZoomIn className="w-4 h-4" />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Right: Technician Cleanroom Activity Log */}
@@ -473,42 +432,14 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
                 <span>Technician Activity &amp; Cleanroom Log</span>
               </h4>
 
-              {record.technicianLog && record.technicianLog.length > 0 ? (
-                <div className="space-y-3 relative before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-neutral-200">
-                  {record.technicianLog.map((log: any, lIdx: number) => (
-                    <div key={lIdx} className="relative pl-6 text-xs">
-                      <div className="absolute left-1 top-1.5 w-2.5 h-2.5 rounded-full bg-emerald-600 -translate-x-1/2 ring-2 ring-white" />
-                      <span className="text-[10px] font-mono text-neutral-400 block">
-                        {new Date(log.timestamp).toLocaleDateString()} at{' '}
-                        {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
-                      <p className="text-neutral-800 font-medium mt-0.5">{log.event}</p>
-                    </div>
-                  ))}
+              <div className="space-y-3 text-xs text-neutral-600">
+                <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200 text-emerald-950">
+                  <strong className="font-bold block">Status updates</strong>
+                  <span>
+                    This page shows the repair stage and estimated completion. Private customer and technician details are not shown here.
+                  </span>
                 </div>
-              ) : (
-                <div className="space-y-3 text-xs text-neutral-600">
-                  <div className="p-3 bg-neutral-50 rounded-xl border border-neutral-200">
-                    <span className="text-[10px] font-mono text-neutral-400 block">
-                      {record.createdAt ? new Date(record.createdAt).toLocaleDateString() : 'Active'}
-                    </span>
-                    <p className="font-semibold text-neutral-900 mt-0.5">
-                      Shipping kit dispatched via {record.shippingKit?.courierPreference || 'USPS Priority'}.
-                    </p>
-                    <span className="text-neutral-500 text-[11px]">
-                      Destination: {record.shippingKit?.address?.city}, {record.shippingKit?.address?.state}{' '}
-                      {record.shippingKit?.address?.zip}
-                    </span>
-                  </div>
-
-                  <div className="p-3 bg-emerald-50/60 rounded-xl border border-emerald-200 text-emerald-950">
-                    <strong className="font-bold block">Bench Protocol Active:</strong>
-                    <span>
-                      Our technicians will record high-resolution photo triage immediately upon cleanroom delivery.
-                    </span>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </div>
         </div>
