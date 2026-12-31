@@ -158,7 +158,9 @@ export function proxy(request: NextRequest) {
   if (pathname === '/auth' || pathname.startsWith('/auth/')) {
     // Loaded on demand so Jest suites that require proxy.ts do not load the ESM-only Auth0 SDK.
     // Returning the promise keeps proxy() synchronous for every other route, which existing tests call directly.
-    return import('./lib/auth0').then(({ auth0 }) => auth0.middleware(request))
+    return import('./lib/auth0').then(({ auth0, withAbsoluteLogoutReturn }) =>
+      auth0.middleware(pathname === '/auth/logout' ? withAbsoluteLogoutReturn(request) : request)
+    )
   }
 
   if (shouldGateShopRoute(pathname)) {

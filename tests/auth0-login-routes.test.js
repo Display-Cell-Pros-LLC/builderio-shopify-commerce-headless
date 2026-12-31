@@ -5,63 +5,22 @@
  * from proxy.ts. pages/auth/* used to shadow those paths and forward to /api/auth/*,
  * which the SDK ignores, so sign-in returned an empty 200.
  *
- * The SDK is ESM-only and Jest cannot require it, so login and profile checks run
- * proxy.ts in a child Node process. Login needs OIDC discovery, so that process
- * uses a local HTTPS discovery document for the fake tenant.
+ * The SDK is ESM-only and Jest cannot require it, so these checks run proxy.ts in a
+ * child Node process with authorization-server discovery mocked.
  */
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const https = require('node:https')
 const { execFileSync } = require('node:child_process')
 
 const repoRoot = path.resolve(__dirname, '..')
 const FAKE_DOMAIN = 'fake-tenant.example.auth0.com'
 
 describe('Auth0 v4 routes in proxy.ts', () => {
-  let discovery
+  let dir
 
-  beforeAll(async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-auth0-'))
-    execFileSync('openssl', [
-      'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
-      '-keyout', path.join(dir, 'key.pem'),
-      '-out', path.join(dir, 'cert.pem'),
-      '-days', '2',
-      '-subj', '/CN=' + FAKE_DOMAIN,
-      '-addext', 'subjectAltName=DNS:' + FAKE_DOMAIN,
-    ], { stdio: 'ignore' })
-
-    const server = https.createServer({
-      key: fs.readFileSync(path.join(dir, 'key.pem')),
-      cert: fs.readFileSync(path.join(dir, 'cert.pem')),
-    }, (req, res) => {
-      const issuer = 'https://' + FAKE_DOMAIN + '/'
-      if (req.url && req.url.startsWith('/.well-known/openid-configuration')) {
-        res.writeHead(200, { 'content-type': 'application/json' })
-        res.end(JSON.stringify({
-          issuer,
-          authorization_endpoint: issuer + 'authorize',
-          token_endpoint: issuer + 'oauth/token',
-          jwks_uri: issuer + '.well-known/jwks.json',
-          response_types_supported: ['code'],
-          subject_types_supported: ['public'],
-          id_token_signing_alg_values_supported: ['RS256'],
-        }))
-        return
-      }
-      res.writeHead(404)
-      res.end()
-    })
-    const started = await new Promise((resolve) => {
-      server.once('error', () => resolve(false))
-      server.listen(443, '127.0.0.1', () => resolve(true))
-    })
-    discovery = { server: started ? server : null, dir }
-
-    if (!fs.readFileSync('/etc/hosts', 'utf8').includes(FAKE_DOMAIN)) {
-      execFileSync('sudo', ['sh', '-c', 'echo "127.0.0.1 ' + FAKE_DOMAIN + '" >> /etc/hosts'])
-    }
+  beforeAll(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-auth0-'))
 
     const tsPath = path.join(repoRoot, 'node_modules/typescript/lib/typescript.js')
     fs.writeFileSync(path.join(dir, 'ts-loader.mjs'), [
@@ -94,44 +53,130 @@ describe('Auth0 v4 routes in proxy.ts', () => {
   })
 
   afterAll(() => {
-    if (discovery && discovery.server) discovery.server.close()
+    if (dir) fs.rmSync(dir, { recursive: true, force: true })
   })
 
-  function runProxy(pathname) {
+  function runProxy(pathname, options = {}) {
+    const origin = options.origin || 'http://localhost:3000'
+    const env = {
+      ...process.env,
+      NODE_ENV: 'test',
+      AUTH0_DOMAIN: FAKE_DOMAIN,
+      AUTH0_CLIENT_ID: 'fake-client-id',
+      AUTH0_CLIENT_SECRET: 'fake-client-secret',
+      AUTH0_SECRET: 'a'.repeat(64),
+    }
+    delete env.AUTH0_BASE_URL
+    delete env.APP_BASE_URL
+    delete env.NODE_EXTRA_CA_CERTS
+    delete env.NODE_TLS_REJECT_UNAUTHORIZED
+    Object.assign(env, options.env || { AUTH0_BASE_URL: 'http://localhost:3000' })
+
     const script = [
-      'const { proxy } = await import(' + JSON.stringify(path.join(repoRoot, 'proxy.ts')) + ')',
-      "const { NextRequest } = await import('next/server')",
-      'const res = await proxy(new NextRequest(' + JSON.stringify('http://localhost:3000' + pathname) + ", { headers: { accept: 'text/html' } }))",
-      "console.log(JSON.stringify({ status: res.status, location: res.headers.get('location') }))",
+      'const issuer = ' + JSON.stringify('https://' + FAKE_DOMAIN + '/') + ';',
+      'let discoveryCalls = 0;',
+      'globalThis.fetch = async (input) => {',
+      "  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;",
+      "  if (url === issuer + '.well-known/openid-configuration') {",
+      '    discoveryCalls += 1;',
+      '    return Response.json({',
+      '      issuer,',
+      "      authorization_endpoint: issuer + 'authorize',",
+      "      token_endpoint: issuer + 'oauth/token',",
+      "      jwks_uri: issuer + '.well-known/jwks.json',",
+      "      ...(process.env.TEST_V2_LOGOUT ? {} : { end_session_endpoint: issuer + 'oidc/logout' }),",
+      "      response_types_supported: ['code'],",
+      "      subject_types_supported: ['public'],",
+      "      id_token_signing_alg_values_supported: ['RS256'],",
+      '    });',
+      '  }',
+      "  throw new Error('Unexpected fetch in Auth0 test: ' + url);",
+      '};',
+      'const { proxy } = await import(' + JSON.stringify(path.join(repoRoot, 'proxy.ts')) + ');',
+      "const { NextRequest } = await import('next/server');",
+      'const requestUrl = new URL(' + JSON.stringify(origin + pathname) + ');',
+      "const res = await proxy(new NextRequest(requestUrl, { headers: { accept: 'text/html', host: requestUrl.host, cookie: __COOKIE__ } }));".replace('__COOKIE__', JSON.stringify(options.cookie || '')),
+      "console.log(JSON.stringify({ status: res.status, location: res.headers.get('location'), discoveryCalls }));",
     ].join('\n')
+
     const out = execFileSync(process.execPath, [
-      '--no-warnings', '--import', path.join(discovery.dir, 'register.mjs'), '--input-type=module', '-e', script,
-    ], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        NODE_ENV: 'test',
-        AUTH0_DOMAIN: FAKE_DOMAIN,
-        AUTH0_CLIENT_ID: 'fake-client-id',
-        AUTH0_CLIENT_SECRET: 'fake-client-secret',
-        AUTH0_SECRET: 'a'.repeat(64),
-        AUTH0_BASE_URL: 'http://localhost:3000',
-        NODE_TLS_REJECT_UNAUTHORIZED: '0',
-      },
-    })
+      '--no-warnings', '--import', path.join(dir, 'register.mjs'), '--input-type=module', '-e', script,
+    ], { cwd: repoRoot, encoding: 'utf8', env })
     return JSON.parse(out.trim().split('\n').pop())
   }
 
-  test('GET /auth/login redirects to the Auth0 authorize URL with callback /auth/callback', () => {
-    const res = runProxy('/auth/login?returnTo=%2Ftrack-repair')
+  function expectLogin(res, callback) {
     expect([302, 307]).toContain(res.status)
     const location = new URL(res.location)
-    expect(location.protocol).toBe('https:')
-    expect(location.hostname).toBe(FAKE_DOMAIN)
+    expect(location.origin).toBe('https://' + FAKE_DOMAIN)
     expect(location.pathname).toBe('/authorize')
-    expect(location.searchParams.get('redirect_uri')).toBe('http://localhost:3000/auth/callback')
+    expect(location.searchParams.get('redirect_uri')).toBe(callback)
     expect(location.searchParams.get('client_id')).toBe('fake-client-id')
+    expect(res.discoveryCalls).toBeGreaterThan(0)
+  }
+
+  test('GET /auth/login redirects to the Auth0 authorize URL with callback /auth/callback', () => {
+    expectLogin(runProxy('/auth/login?returnTo=%2Ftrack-repair'), 'http://localhost:3000/auth/callback')
+  })
+
+  test('login uses APP_BASE_URL when AUTH0_BASE_URL is unset', () => {
+    const res = runProxy('/auth/login?returnTo=%2Ftrack-repair', {
+      origin: 'https://www.displaycellpros.com',
+      env: { NODE_ENV: 'production', APP_BASE_URL: 'https://www.displaycellpros.com' },
+    })
+    expectLogin(res, 'https://www.displaycellpros.com/auth/callback')
+  })
+
+  test.each(['https://displaycellpros.com', 'https://www.displaycellpros.com'])(
+    'login supports a comma-separated APP_BASE_URL for %s',
+    (origin) => {
+      const res = runProxy('/auth/login', {
+        origin,
+        env: { NODE_ENV: 'production', AUTH0_BASE_URL: '', APP_BASE_URL: 'https://displaycellpros.com, https://www.displaycellpros.com' },
+      })
+      expectLogin(res, origin + '/auth/callback')
+    },
+  )
+
+  test('AUTH0_BASE_URL takes precedence over APP_BASE_URL', () => {
+    const res = runProxy('/auth/login', {
+      env: { AUTH0_BASE_URL: 'https://displaycellpros.com', APP_BASE_URL: 'https://www.displaycellpros.com' },
+    })
+    expectLogin(res, 'https://displaycellpros.com/auth/callback')
+  })
+
+  test('login falls back to localhost outside production when neither base URL is set', () => {
+    expectLogin(runProxy('/auth/login', { env: { APP_BASE_URL: '' } }), 'http://localhost:3000/auth/callback')
+  })
+
+  test('production login does not fall back to localhost when neither base URL is set', () => {
+    const res = runProxy('/auth/login', {
+      origin: 'https://www.displaycellpros.com',
+      env: { NODE_ENV: 'production' },
+    })
+    expectLogin(res, 'https://www.displaycellpros.com/auth/callback')
+  })
+
+  test.each([
+    ['/auth/logout?returnTo=%2F', false],
+    ['/auth/logout?returnTo=%2Ftrack-repair', false],
+    ['/auth/logout', false],
+    ['/auth/logout?returnTo=https%3A%2F%2Fevil.example', false],
+    ['/auth/logout?returnTo=%2Ftrack-repair', true],
+  ])('GET %s returns to the absolute app base (v2 logout: %s)', (pathname, v2) => {
+    const res = runProxy(pathname, {
+      origin: 'https://www.displaycellpros.com',
+      env: {
+        NODE_ENV: 'production',
+        APP_BASE_URL: 'https://displaycellpros.com,https://www.displaycellpros.com',
+        ...(v2 ? { TEST_V2_LOGOUT: '1' } : {}),
+      },
+    })
+    expect([302, 307]).toContain(res.status)
+    const location = new URL(res.location)
+    expect(location.origin).toBe('https://' + FAKE_DOMAIN)
+    expect(location.pathname).toBe(v2 ? '/v2/logout' : '/oidc/logout')
+    expect(location.searchParams.get(v2 ? 'returnTo' : 'post_logout_redirect_uri')).toBe('https://www.displaycellpros.com')
   })
 
   test('GET /auth/profile returns 204 or 401 when signed out', () => {
