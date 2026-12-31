@@ -21,9 +21,8 @@ export interface UseUserRoleReturn {
 }
 
 export function useUserRole(): UseUserRoleReturn {
-  // Auth0 routes are mounted under /api/auth (pages/api/auth/[...auth0]); the SDK
-  // default /auth/profile 404s on this site.
-  const { user: auth0User, error: auth0Error, isLoading: isAuth0Loading } = useUser({ route: '/api/auth/profile' })
+  // Auth0 SDK v4 serves the profile at /auth/profile, handled by proxy.ts.
+  const { user: auth0User, error: auth0Error, isLoading: isAuth0Loading } = useUser({ route: '/auth/profile' })
   const [role, setRole] = useState<AppRole>(null)
   const [isRoleLoading, setIsRoleLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
@@ -109,13 +108,13 @@ export function useUserRole(): UseUserRoleReturn {
   const login = useCallback(() => {
     if (typeof window !== 'undefined') {
       const returnTo = window.location.pathname + window.location.search
-      window.location.href = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`
+      window.location.href = `/auth/login?returnTo=${encodeURIComponent(returnTo)}`
     }
   }, [])
 
   const logout = useCallback(() => {
     if (typeof window !== 'undefined') {
-      window.location.href = '/api/auth/logout'
+      window.location.href = '/auth/logout'
     }
   }, [])
 

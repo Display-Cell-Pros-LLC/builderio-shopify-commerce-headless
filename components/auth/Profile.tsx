@@ -16,7 +16,7 @@ export default function Profile({ className = '', onEmailDetected }: ProfileProp
   let isLoading = false
 
   try {
-    const userHook = useUser({ route: '/api/auth/profile' })
+    const userHook = useUser({ route: '/auth/profile' })
     user = userHook.user
     isLoading = userHook.isLoading
   } catch (err) {

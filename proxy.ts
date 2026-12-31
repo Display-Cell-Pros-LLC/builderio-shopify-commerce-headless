@@ -152,6 +152,15 @@ function maintenanceGate(request: NextRequest): NextResponse {
 export function proxy(request: NextRequest) {
   const pathname = normalizePath(request.nextUrl.pathname)
 
+  // Auth0 SDK v4 handles /auth/login, /auth/callback, /auth/logout and /auth/profile
+  // here. The pages under pages/auth/* used to shadow these paths and forward to
+  // /api/auth/*, which the SDK ignores, so login returned an empty 200.
+  if (pathname === '/auth' || pathname.startsWith('/auth/')) {
+    // Loaded on demand so Jest suites that require proxy.ts do not load the ESM-only Auth0 SDK.
+    // Returning the promise keeps proxy() synchronous for every other route, which existing tests call directly.
+    return import('./lib/auth0').then(({ auth0 }) => auth0.middleware(request))
+  }
+
   if (shouldGateShopRoute(pathname)) {
     return maintenanceGate(request)
   }
@@ -190,6 +199,8 @@ export const config = {
     '/api/persona/simulate',
     '/api/persona/transaction',
     '/api/auth/sync-persona',
+    '/auth',
+    '/auth/:path*',
     '/api/wholesale',
     '/api/wholesale/:path*',
     '/api/v1/wholesale',
