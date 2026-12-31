@@ -1,7 +1,6 @@
 'use client';
 
 import React from 'react';
-import { useAuth } from '../hooks/useAuth';
 import { useUserRole } from '../hooks/useUserRole';
 import { isAdminEmail } from '../lib/tribal/owner-allowlist';
 import { Loader2, ShieldAlert, ArrowLeft, LogOut, Lock } from 'lucide-react';
@@ -18,13 +17,6 @@ export default function AdminProtectedRoute({
   featureName = 'Owner Control Center',
 }: ProtectedRouteProps) {
   const {
-    user: fbUser,
-    isVerifiedOwner: fbVerifiedOwner,
-    loading: fbLoading,
-    login: fbLogin,
-    logout: fbLogout,
-  } = useAuth();
-  const {
     user: auth0User,
     isVerifiedOwner: auth0VerifiedOwner,
     isLoading: auth0Loading,
@@ -32,22 +24,19 @@ export default function AdminProtectedRoute({
     logout: auth0Logout,
   } = useUserRole();
 
-  // Wait until at least one provider resolves or both finish loading
-  if (fbLoading && auth0Loading) {
+  // Wait until the Auth0 session resolves
+  if (auth0Loading) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-50">
         <Loader2 className="w-10 h-10 animate-spin text-emerald-600 mb-4" />
         <p className="text-neutral-600 font-medium animate-pulse">
-          Verifying owner identity across security providers...
+          Verifying owner identity with Auth0...
         </p>
       </div>
     );
   }
 
   // Strictly enforce verified two-email allowlist (cheyoung1983@gmail.com | ryan@displaycellpros.com)
-  const fbAuthorized = Boolean(
-    fbUser && fbUser.emailVerified === true && fbVerifiedOwner && isAdminEmail(fbUser.email)
-  );
   const auth0Authorized = Boolean(
     auth0User &&
       auth0User.email_verified === true &&
@@ -55,23 +44,16 @@ export default function AdminProtectedRoute({
       isAdminEmail(auth0User.email)
   );
 
-  const isAuthorizedOwner = fbAuthorized || auth0Authorized;
+  const isAuthorizedOwner = auth0Authorized;
 
-  const signedInUser = fbUser
+  const signedInUser = auth0User
     ? {
-        email: fbUser.email || 'Unknown',
-        emailVerified: fbUser.emailVerified === true,
-        provider: 'Google',
-        logout: fbLogout,
+        email: auth0User.email || 'Unknown',
+        emailVerified: auth0User.email_verified === true,
+        provider: 'Auth0',
+        logout: auth0Logout,
       }
-    : auth0User
-      ? {
-          email: auth0User.email || 'Unknown',
-          emailVerified: auth0User.email_verified === true,
-          provider: 'Auth0',
-          logout: auth0Logout,
-        }
-      : null;
+    : null;
 
   if (!signedInUser) {
     return (
@@ -84,13 +66,6 @@ export default function AdminProtectedRoute({
           {featureName} is locked exclusively to verified owner accounts. Please sign in with your authorized personal or business account.
         </p>
         <div className="flex flex-col sm:flex-row items-center gap-4">
-          <button
-            type="button"
-            onClick={fbLogin}
-            className="w-full sm:w-auto px-6 py-3 bg-white text-black font-bold rounded-xl hover:bg-neutral-200 transition-all active:scale-95 shadow-lg shadow-white/5 cursor-pointer"
-          >
-            Sign in with Google
-          </button>
           <button
             type="button"
             onClick={auth0Login}

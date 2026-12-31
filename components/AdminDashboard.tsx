@@ -102,7 +102,7 @@ export default function AdminDashboard() {
             setHealthError(
               res.status === 401
                 ? 'Admin password check failed for the health check. Reload /admin and sign in again.'
-                : 'Health check needs a verified owner sign-in (Google or Auth0).'
+                : 'Health check needs a verified owner sign-in (Auth0).'
             );
           }
           return;

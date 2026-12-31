@@ -1,7 +1,6 @@
 'use client'
 
 import React from 'react'
-import { useAuth } from '../../hooks/useAuth'
 import { useUserRole } from '../../hooks/useUserRole'
 import { isAdminEmail } from '../../lib/tribal/owner-allowlist'
 import {
@@ -28,14 +27,6 @@ export function AdminGuard({
   showBanner = true,
 }: AdminGuardProps) {
   const {
-    user: fbUser,
-    role: fbRole,
-    isVerifiedOwner: fbVerifiedOwner,
-    loading: fbLoading,
-    login: fbLogin,
-    logout: fbLogout,
-  } = useAuth()
-  const {
     user: auth0User,
     role: auth0Role,
     isVerifiedOwner: auth0VerifiedOwner,
@@ -45,7 +36,7 @@ export function AdminGuard({
   } = useUserRole()
 
   // 1. Loading State
-  if (fbLoading && auth0Loading) {
+  if (auth0Loading) {
     return (
       <div className="bg-white rounded-3xl border border-neutral-200 p-12 text-center shadow-xs my-6">
         <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 mx-auto mb-4">
@@ -55,19 +46,13 @@ export function AdminGuard({
           Verifying Owner Clearance
         </h3>
         <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-          Checking your Google / Auth0 identity and verifying owner allowlist
+          Checking your Auth0 identity and verifying owner allowlist
           clearance...
         </p>
       </div>
     )
   }
 
-  const fbAuthorized = Boolean(
-    fbUser &&
-      fbUser.emailVerified === true &&
-      fbVerifiedOwner &&
-      isAdminEmail(fbUser.email)
-  )
   const auth0Authorized = Boolean(
     auth0User &&
       auth0User.email_verified === true &&
@@ -82,13 +67,6 @@ export function AdminGuard({
         logout: auth0Logout,
         role: auth0Role || 'Admin',
       }
-    : fbAuthorized
-    ? {
-        email: fbUser?.email as string,
-        provider: 'Google Auth',
-        logout: fbLogout,
-        role: fbRole || 'Owner',
-      }
     : null
 
   const signedInSession = auth0User
@@ -98,14 +76,6 @@ export function AdminGuard({
         provider: 'Auth0 SSO',
         logout: auth0Logout,
         role: auth0Role,
-      }
-    : fbUser
-    ? {
-        email: fbUser.email || 'Unknown',
-        emailVerified: fbUser.emailVerified === true,
-        provider: 'Google Auth',
-        logout: fbLogout,
-        role: fbRole,
       }
     : null
 
@@ -130,14 +100,6 @@ export function AdminGuard({
         </div>
 
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-          <button
-            type="button"
-            onClick={fbLogin}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-neutral-900 text-white text-xs sm:text-sm font-bold hover:bg-neutral-800 active:scale-95 transition-all shadow-sm cursor-pointer"
-          >
-            <Lock className="w-4 h-4" />
-            <span>Sign In with Google</span>
-          </button>
           <button
             type="button"
             onClick={auth0Login}

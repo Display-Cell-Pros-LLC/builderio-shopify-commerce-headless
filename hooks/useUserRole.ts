@@ -1,9 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useUser } from '@auth0/nextjs-auth0/client'
-import { doc, onSnapshot } from 'firebase/firestore'
-import { db } from '../lib/firebase'
 import { isAdminEmail } from '../lib/tribal/owner-allowlist'
 
 export type AppRole = 'Admin' | 'User' | 'admin' | 'owner' | string | null
@@ -26,7 +24,6 @@ export function useUserRole(): UseUserRoleReturn {
   const [role, setRole] = useState<AppRole>(null)
   const [isRoleLoading, setIsRoleLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
-  const unsubscribeRef = useRef<(() => void) | null>(null)
 
   const fetchRoleFromApi = useCallback(async () => {
     setIsRoleLoading(true)
@@ -57,11 +54,6 @@ export function useUserRole(): UseUserRoleReturn {
   }, [])
 
   useEffect(() => {
-    if (unsubscribeRef.current) {
-      unsubscribeRef.current()
-      unsubscribeRef.current = null
-    }
-
     if (isAuth0Loading) {
       return
     }
@@ -72,37 +64,7 @@ export function useUserRole(): UseUserRoleReturn {
       return
     }
 
-    fetchRoleFromApi()
-
-    try {
-      const sub = auth0User.sub || `auth0|${auth0User.email}`
-      const docId = sub.replace(/[^a-zA-Z0-9_-]/g, '_')
-      const userDocRef = doc(db, 'users', docId)
-
-      unsubscribeRef.current = onSnapshot(
-        userDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data()
-            if (data.role) {
-              setRole(data.role)
-            }
-          }
-        },
-        (snapErr) => {
-          console.debug('[useUserRole] Snapshot listener fallback:', snapErr?.message)
-        }
-      )
-    } catch (listenerErr) {
-      console.debug('[useUserRole] Realtime listener skipped:', listenerErr)
-    }
-
-    return () => {
-      if (unsubscribeRef.current) {
-        unsubscribeRef.current()
-        unsubscribeRef.current = null
-      }
-    }
+    void fetchRoleFromApi()
   }, [auth0User, isAuth0Loading, fetchRoleFromApi])
 
   const login = useCallback(() => {
