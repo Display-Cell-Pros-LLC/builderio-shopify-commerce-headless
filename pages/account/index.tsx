@@ -158,7 +158,7 @@ export default function AccountPage({ customer, loginError, tribalMode }: Accoun
 
               {/* Tribal discount: one card with the steps, the CTA and a privacy note */}
               <div className="mb-8">
-                <TribalDiscountAccountCard userUid={user?.sub || user?.uid} customerEmail={customerEmail} mode={tribalMode} />
+                <TribalDiscountAccountCard userUid={user?.uid} customerEmail={customerEmail} mode={tribalMode} />
               </div>
 
               {/* Secure Order History Section */}

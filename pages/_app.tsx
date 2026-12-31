@@ -10,6 +10,11 @@ import { useScrollRestoration } from '../lib/scroll-restoration'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 import { Analytics } from '@vercel/analytics/next'
 import { Auth0Provider } from '@auth0/nextjs-auth0/client'
+// Legacy Firebase auth context: still consumed by useAuth() in account/admin,
+// tribal and mail-in components. Keep it mounted under Auth0Provider until
+// those callers migrate, otherwise prerender throws "useAuth must be used
+// within an AuthProvider".
+import { AuthProvider } from '../hooks/useAuth'
 import GoogleTag from '@components/analytics/GoogleTag'
 import { GeistSans } from 'geist/font/sans'
 import { GeistMono } from 'geist/font/mono'
@@ -75,6 +80,7 @@ export default function MyApp({ Component, pageProps }: AppProps) {
   return (
     <div className={`${FONT_VARIABLES} font-dcp-sans`} style={{ display: 'contents' }}>
     <Auth0Provider>
+      <AuthProvider>
         <ErrorBoundary boundaryName="app-root-layout">
           <Layout pageProps={pageProps}>
             <Component {...pageProps} />
@@ -87,6 +93,7 @@ export default function MyApp({ Component, pageProps }: AppProps) {
             </>
           ) : null}
         </ErrorBoundary>
+      </AuthProvider>
     </Auth0Provider>
     </div>
   )
