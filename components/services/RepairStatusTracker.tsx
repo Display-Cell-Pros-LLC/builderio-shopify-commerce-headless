@@ -134,15 +134,19 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
         setErrorMessage('')
         setIsLiveConnected(true)
         if (onTracked) onTracked(json.record)
-      } else {
+      } else if (res.status === 404) {
         setRecord(null)
         setErrorMessage(
           json.error || ('No repair request found for RMS #' + rms + '. Please verify your tracking number.')
         )
+      } else {
+        // Keep the last good record when polling is rate-limited or the server errors.
+        setErrorMessage(
+          json.error || 'Could not refresh this repair right now. Please try again shortly.'
+        )
       }
     } catch {
       if (!isCurrent()) return
-      setRecord(null)
       setErrorMessage('Could not connect to tracking server. Please check your network connection.')
     } finally {
       if (isCurrent()) setLoading(false)
