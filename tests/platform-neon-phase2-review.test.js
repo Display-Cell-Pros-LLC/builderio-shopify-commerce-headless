@@ -13,6 +13,12 @@ describe('Phase 2 review fixes', () => {
     expect(src).toContain('useState<boolean>(false)')
   })
 
+  test('live mail-in form sends the checkbox value instead of hard-coded consent', () => {
+    const src = read('components/services/MailInRepairRequestForm.tsx')
+    expect(src).toContain('termsAcceptance: { accepted: termsAccepted }')
+    expect(src).not.toContain('termsAcceptance: { accepted: true }')
+  })
+
   test('security dashboard sends the Firebase owner ID token on the dedicated header', () => {
     const src = read('components/security/SecurityDashboard.tsx')
     expect(src).toContain("fetch('/api/admin/security-events'")

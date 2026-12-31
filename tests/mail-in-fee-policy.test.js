@@ -147,7 +147,8 @@ describe('Checkbox sentence appears only in the Form, above the final submit but
     expect(form).toMatch(/disabled=\{isSubmitting \|\| !isSopReady \|\| !termsAccepted\}/)
     expect(form).toMatch(/checked=\{termsAccepted\}/)
     expect(form).toMatch(/if \(!termsAccepted\)/)
-    expect(form).toContain('termsAcceptance: { accepted: true }')
+    expect(form).toContain('termsAcceptance: { accepted: termsAccepted }')
+    expect(form).not.toContain('termsAcceptance: { accepted: true }')
   })
 })
 
