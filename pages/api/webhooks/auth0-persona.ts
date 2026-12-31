@@ -7,6 +7,16 @@ import {
   verifyBearerToken,
   deriveIdempotencyKey,
 } from '../../../lib/webhooks/persona-signature'
+import {
+  shouldUsePostgres,
+  shouldUseFirestore,
+} from '../../../lib/db/platform-db'
+import {
+  hasWebhookEventPg,
+  recordWebhookEventPg,
+  upsertAppUserPg,
+  appendAuditLogPg,
+} from '../../../lib/db/platform-store'
 
 /**
  * Auth0 & Persona Profile Synchronization Webhook
@@ -18,7 +28,7 @@ import {
  *   - `Authorization: Bearer <AUTH0_WEBHOOK_SECRET>` for Auth0 Actions (constant-time compare).
  *
  * Idempotency: `x-event-id` / body `eventId` (or a SHA-256 of the raw body) is recorded in
- * Firestore `webhook_events`; redeliveries return 200 `{ duplicate: true }` without re-writing.
+ * Postgres / Firestore `webhook_events`; redeliveries return 200 `{ duplicate: true }` without re-writing.
  */
 export const config = { api: { bodyParser: false } }
 
@@ -26,7 +36,7 @@ const MAX_BODY_BYTES = 64 * 1024
 const USER_ID_PATTERN = /^[A-Za-z0-9|_.@:-]{1,128}$/
 const EMAIL_PATTERN = /^[^\s@]{1,64}@[^\s@]{1,255}$/
 
-// Per-instance fallback when Firestore is not configured (dev / tests).
+// Per-instance fallback when neither Postgres nor Firestore is configured (dev / tests).
 const recentEvents = new Map<string, number>()
 const RECENT_EVENT_TTL_MS = 24 * 60 * 60 * 1000
 
@@ -88,10 +98,66 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const normalizedEmail = email.trim().toLowerCase()
   const syncTimestamp = new Date().toISOString()
   const idempotencyKey = deriveIdempotencyKey(req.headers['x-event-id'] ?? body.eventId, rawBody)
+  const eventKey = `auth0-persona_${idempotencyKey}`
+  const cleanPhone = typeof phoneNumber === 'string' ? phoneNumber.slice(0, 32) : null
+  const cleanName = typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : 'Valued Customer'
+  const cleanMeta = metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {}
+  const cleanInquiryId = typeof personaInquiryId === 'string' ? personaInquiryId.slice(0, 128) : null
+  const cleanStatus = typeof status === 'string' ? status.slice(0, 64) : 'synchronized'
 
   try {
-    if (db) {
-      const eventRef = doc(db, 'webhook_events', `auth0-persona_${idempotencyKey}`)
+    let handledByStore = false
+
+    if (shouldUsePostgres()) {
+      try {
+        const alreadyProcessed = await hasWebhookEventPg(eventKey)
+        if (alreadyProcessed === true) {
+          return res.status(200).json({ success: true, duplicate: true })
+        }
+
+        const upserted = await upsertAppUserPg({
+          auth0Sub: userId,
+          email: normalizedEmail,
+          emailVerified: emailVerified === true,
+          phoneNumber: cleanPhone,
+          name: cleanName,
+          metadata: cleanMeta,
+          personaInquiryId: cleanInquiryId,
+          personaStatus: cleanStatus,
+        })
+
+        if (upserted) {
+          await appendAuditLogPg({
+            eventType: 'AUTH0_PERSONA_PROFILE_SYNC',
+            userId,
+            email: normalizedEmail,
+            personaInquiryId: cleanInquiryId,
+            source: 'auth0-persona',
+            actorSub: userId,
+            action: 'AUTH0_PERSONA_PROFILE_SYNC',
+            idempotencyKey,
+            metadata: { emailVerified: emailVerified === true, status: cleanStatus },
+            timestamp: syncTimestamp,
+          })
+
+          // Recorded last so a failed write above is retried on redelivery instead of being skipped.
+          await recordWebhookEventPg({
+            eventKey,
+            source: 'auth0-persona',
+            userId,
+          })
+          handledByStore = true
+        }
+      } catch (pgErr: any) {
+        console.warn('[auth0-persona webhook] Postgres sync warning:', pgErr?.message)
+        if (!shouldUseFirestore()) {
+          throw pgErr
+        }
+      }
+    }
+
+    if (shouldUseFirestore() && db) {
+      const eventRef = doc(db, 'webhook_events', eventKey)
       const existing = await getDoc(eventRef)
       if (existing.exists()) {
         return res.status(200).json({ success: true, duplicate: true })
@@ -103,11 +169,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           userId,
           email: normalizedEmail,
           emailVerified: emailVerified === true,
-          phoneNumber: typeof phoneNumber === 'string' ? phoneNumber.slice(0, 32) : null,
-          name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 200) : 'Valued Customer',
-          metadata: metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? metadata : {},
-          personaInquiryId: typeof personaInquiryId === 'string' ? personaInquiryId.slice(0, 128) : null,
-          verificationStatus: typeof status === 'string' ? status.slice(0, 64) : 'synchronized',
+          phoneNumber: cleanPhone,
+          name: cleanName,
+          metadata: cleanMeta,
+          personaInquiryId: cleanInquiryId,
+          verificationStatus: cleanStatus,
           lastSyncedAt: serverTimestamp(),
         },
         { merge: true }
@@ -118,7 +184,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         userId,
         email: normalizedEmail,
         emailVerified: emailVerified === true,
-        personaInquiryId: typeof personaInquiryId === 'string' ? personaInquiryId.slice(0, 128) : null,
+        personaInquiryId: cleanInquiryId,
         idempotencyKey,
         timestamp: syncTimestamp,
         createdAt: serverTimestamp(),
@@ -126,7 +192,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       // Recorded last so a failed write above is retried on redelivery instead of being skipped.
       await setDoc(eventRef, { source: 'auth0-persona', userId, processedAt: serverTimestamp() })
-    } else if (!rememberLocally(idempotencyKey)) {
+      handledByStore = true
+    }
+
+    if (!handledByStore && !rememberLocally(idempotencyKey)) {
       return res.status(200).json({ success: true, duplicate: true })
     }
 

@@ -3,6 +3,11 @@ import { doc, getDoc } from 'firebase/firestore'
 import { createRateLimiter } from '../../../lib/api-security'
 import { db } from '../../../lib/firebase'
 import { lookupRepair, normalizeLookupInput, type RepairRecordSource } from '../../../lib/repair-lookup'
+import {
+  shouldUsePostgres,
+  shouldFallbackToFirestore,
+} from '../../../lib/db/platform-db'
+import { getRepairRequestPg } from '../../../lib/db/platform-store'
 
 // 10 lookups per minute per client, matching the in-memory limiter used by other API routes.
 const rateLimiter = createRateLimiter({ maxRequests: 10, windowMs: 60_000 })
@@ -18,14 +23,23 @@ function getClientKey(req: NextApiRequest): string {
   return address?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown'
 }
 
-const firestoreSource: RepairRecordSource | null = db
-  ? {
-      async get(rms) {
-        const snap = await getDoc(doc(db, 'repair_requests', rms))
-        return snap.exists() ? (snap.data() as Record<string, unknown>) : null
-      },
+const repairRecordSource: RepairRecordSource = {
+  async get(rms) {
+    if (shouldUsePostgres()) {
+      try {
+        const pgRecord = await getRepairRequestPg(rms)
+        if (pgRecord) return pgRecord
+      } catch {
+        // fall through to Firestore fallback if enabled
+      }
     }
-  : null
+    if (shouldFallbackToFirestore() && db) {
+      const snap = await getDoc(doc(db, 'repair_requests', rms))
+      return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+    }
+    return null
+  },
+}
 
 const MIN_RESPONSE_MS = 250
 
@@ -44,7 +58,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const started = Date.now()
   const input = normalizeLookupInput(req.body?.rms, req.body?.email)
-  const summary = input ? await lookupRepair(firestoreSource, input.rms, input.email) : null
+  const summary = input ? await lookupRepair(repairRecordSource, input.rms, input.email) : null
 
   // Keep found / not-found / mismatch timing roughly constant.
   const wait = MIN_RESPONSE_MS - (Date.now() - started)

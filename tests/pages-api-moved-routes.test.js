@@ -76,6 +76,12 @@ async function runHealthRoute(shopifyOk, authHeader) {
         if (specifier === 'firebase/firestore') {
           return { doc: (_db, collection, id) => ({ collection, id }), getDoc: async () => ({}) }
         }
+        if (specifier === '../../lib/db/platform-db') {
+          return {
+            getPlatformDataBackend: () => process.env.PLATFORM_DATA_BACKEND || 'firestore',
+            checkPostgresHealth: async () => 'connected',
+          }
+        }
         if (specifier === '../../lib/admin-notification-settings') {
           return { getAdminNotificationSettings: async () => ({ slackWebhookUrl: 'configured' }) }
         }

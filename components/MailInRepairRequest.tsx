@@ -226,21 +226,6 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
 
     let directSaved = false
     try {
-      // Save directly to Firestore collection named 'repair_requests' (works for signed-in verified users)
-      if (db) {
-        try {
-          const docRef = doc(db, 'repair_requests', rmsNumber)
-          await setDoc(docRef, {
-            ...repairRecord,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          })
-          directSaved = true
-        } catch (dbErr) {
-          console.warn('Direct Firestore write failed:', dbErr)
-        }
-      }
-
       // Also post to API proxy
       let apiResponse: Response | null = null
       let apiJson: any = null
@@ -285,6 +270,21 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
       }
 
       const apiSaved = Boolean(apiResponse?.ok && apiJson?.success === true)
+
+      // Use a direct Firestore write only if the server did not save, avoiding duplicate records.
+      if (db && !apiSaved) {
+        try {
+          const docRef = doc(db, 'repair_requests', rmsNumber)
+          await setDoc(docRef, {
+            ...repairRecord,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          })
+          directSaved = true
+        } catch (dbErr) {
+          console.warn('Direct Firestore write failed:', dbErr)
+        }
+      }
 
       if (!apiSaved && !directSaved) {
         setSubmitError(

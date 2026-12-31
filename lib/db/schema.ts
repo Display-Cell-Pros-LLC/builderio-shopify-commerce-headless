@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, boolean, jsonb } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, boolean, jsonb } from 'drizzle-orm/pg-core';
 
 export const users = pgTable('users', {
   uid: text('uid').primaryKey(),
@@ -34,3 +34,12 @@ export const adminSettings = pgTable('admin_settings', {
   value: jsonb('value').notNull(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });
+
+export {
+  repairRequests,
+  appUsers,
+  platformAdminSettings,
+  securityEvents,
+  webhookEvents,
+  platformAuditLogs,
+} from './schema/platform';

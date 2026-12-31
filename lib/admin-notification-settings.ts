@@ -1,5 +1,11 @@
 import { db } from './firebase'
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
+import {
+  shouldUsePostgres,
+  shouldUseFirestore,
+  shouldFallbackToFirestore,
+} from './db/platform-db'
+import { getAdminSettingPg, upsertAdminSettingPg } from './db/platform-store'
 
 export interface AdminNotificationSettings {
   slackAlertOnTaskFailureLimitExceeded: boolean
@@ -23,37 +29,61 @@ const DEFAULT_SETTINGS: AdminNotificationSettings = {
 
 let cachedSettings: AdminNotificationSettings | null = null
 
+function normalizeSettings(data: Record<string, any>): AdminNotificationSettings {
+  return {
+    slackAlertOnTaskFailureLimitExceeded:
+      data.slackAlertOnTaskFailureLimitExceeded ?? DEFAULT_SETTINGS.slackAlertOnTaskFailureLimitExceeded,
+    taskFailureRetryThreshold: Number(
+      data.taskFailureRetryThreshold ?? DEFAULT_SETTINGS.taskFailureRetryThreshold
+    ),
+    slackWebhookUrl: data.slackWebhookUrl || DEFAULT_SETTINGS.slackWebhookUrl,
+    slackChannel: data.slackChannel || DEFAULT_SETTINGS.slackChannel,
+    queueAutoRetry: data.queueAutoRetry ?? DEFAULT_SETTINGS.queueAutoRetry,
+    updatedAt: data.updatedAt
+      ? typeof data.updatedAt.toDate === 'function'
+        ? data.updatedAt.toDate().toISOString()
+        : String(data.updatedAt)
+      : DEFAULT_SETTINGS.updatedAt,
+    updatedBy: data.updatedBy || DEFAULT_SETTINGS.updatedBy,
+  }
+}
+
 export async function getAdminNotificationSettings(): Promise<AdminNotificationSettings> {
   if (cachedSettings) {
     return { ...cachedSettings }
   }
 
-  // In test environment, avoid network calls to Firestore
-  if (process.env.NODE_ENV === 'test') {
+  // In test environment, avoid accidental network calls unless explicitly testing Postgres
+  if (process.env.NODE_ENV === 'test' && !process.env.ALLOW_TEST_DB_SETTINGS) {
     cachedSettings = { ...DEFAULT_SETTINGS }
     return { ...cachedSettings }
   }
 
-  try {
-    if (db) {
-      const docRef = doc(db, 'admin_settings', 'slack_notifications')
-      const snap = await getDoc(docRef)
-      if (snap.exists()) {
-        const data = snap.data()
-        cachedSettings = {
-          slackAlertOnTaskFailureLimitExceeded: data.slackAlertOnTaskFailureLimitExceeded ?? DEFAULT_SETTINGS.slackAlertOnTaskFailureLimitExceeded,
-          taskFailureRetryThreshold: Number(data.taskFailureRetryThreshold ?? DEFAULT_SETTINGS.taskFailureRetryThreshold),
-          slackWebhookUrl: data.slackWebhookUrl || DEFAULT_SETTINGS.slackWebhookUrl,
-          slackChannel: data.slackChannel || DEFAULT_SETTINGS.slackChannel,
-          queueAutoRetry: data.queueAutoRetry ?? DEFAULT_SETTINGS.queueAutoRetry,
-          updatedAt: data.updatedAt ? (typeof data.updatedAt.toDate === 'function' ? data.updatedAt.toDate().toISOString() : String(data.updatedAt)) : DEFAULT_SETTINGS.updatedAt,
-          updatedBy: data.updatedBy || DEFAULT_SETTINGS.updatedBy,
-        }
+  if (shouldUsePostgres()) {
+    try {
+      const pgData = await getAdminSettingPg('slack_notifications')
+      if (pgData) {
+        cachedSettings = normalizeSettings(pgData)
         return { ...cachedSettings }
       }
+    } catch (err) {
+      console.warn('[AdminNotificationSettings] Postgres fetch failed, trying fallback:', err)
     }
-  } catch (err) {
-    console.warn('[AdminNotificationSettings] Firestore fetch failed, using fallback defaults:', err)
+  }
+
+  if (shouldFallbackToFirestore()) {
+    try {
+      if (db) {
+        const docRef = doc(db, 'admin_settings', 'slack_notifications')
+        const snap = await getDoc(docRef)
+        if (snap.exists()) {
+          cachedSettings = normalizeSettings(snap.data())
+          return { ...cachedSettings }
+        }
+      }
+    } catch (err) {
+      console.warn('[AdminNotificationSettings] Firestore fetch failed, using fallback defaults:', err)
+    }
   }
 
   cachedSettings = { ...DEFAULT_SETTINGS }
@@ -72,22 +102,46 @@ export async function updateAdminNotificationSettings(
     updatedBy,
   }
 
-  cachedSettings = { ...updated }
+  if (process.env.NODE_ENV !== 'test' || process.env.ALLOW_TEST_DB_SETTINGS) {
+    let persistedPg = false
+    let persistedFs = false
 
-  if (process.env.NODE_ENV !== 'test') {
-    try {
-      if (db) {
-        const docRef = doc(db, 'admin_settings', 'slack_notifications')
-        await setDoc(docRef, {
-          ...updated,
-          updatedAt: serverTimestamp(),
-        }, { merge: true })
+    if (shouldUsePostgres()) {
+      try {
+        persistedPg = await upsertAdminSettingPg(
+          'slack_notifications',
+          updated as unknown as Record<string, unknown>
+        )
+      } catch (err) {
+        console.error('[AdminNotificationSettings] Failed to persist settings to Postgres:', err)
       }
-    } catch (err) {
-      console.error('[AdminNotificationSettings] Failed to persist settings to Firestore:', err)
+    }
+
+    if (shouldUseFirestore()) {
+      try {
+        if (db) {
+          const docRef = doc(db, 'admin_settings', 'slack_notifications')
+          await setDoc(
+            docRef,
+            {
+              ...updated,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          )
+          persistedFs = true
+        }
+      } catch (err) {
+        console.error('[AdminNotificationSettings] Failed to persist settings to Firestore:', err)
+      }
+    }
+
+    if (!persistedPg && !persistedFs) {
+      throw new Error('Failed to persist admin notification settings to any backing store.')
     }
   }
 
+  cachedSettings = { ...updated }
   return { ...updated }
 }
 

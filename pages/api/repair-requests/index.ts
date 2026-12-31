@@ -3,10 +3,17 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../../../lib/firebase'
 import { buildTermsAcceptance, type MailInTermsAcceptance } from '../../../lib/pricing/mail-in-policy'
 import { checkRateLimit } from '../../../lib/tribal/ratelimit.ts'
+import { auth0SessionResolver } from '../../../lib/tribal/admin-auth'
+import { shouldUsePostgres, shouldUseFirestore } from '../../../lib/db/platform-db'
+import { createRepairRequestPg, generateRmsNumber } from '../../../lib/db/platform-store'
 
 export interface MailInRepairPayload {
+  /** Ignored on public create; the server always generates a fresh RMS ID. */
   rmsNumber?: string
+  /** Ignored on public create; derived from verified Auth0 session or 'guest'. */
   claimedByUid?: string
+  /** Ignored on public create; derived from verified Auth0 session or 'guest'. */
+  claimedBySub?: string
   itemDetails: {
     deviceBrand: string
     deviceModel: string
@@ -77,7 +84,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       })
     }
 
-    const { itemDetails, shippingKit, sopChecklist, claimedByUid, estimatedCost } = payload
+    const { itemDetails, shippingKit, sopChecklist, estimatedCost } = payload
 
     if (!itemDetails.deviceModel || !itemDetails.deviceBrand) {
       return res.status(400).json({
@@ -103,13 +110,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       })
     }
 
-    // Generate unique RMS Tracking Number
-    const rmsNumber = payload.rmsNumber || `DCP-RMS-${Math.floor(100000 + Math.random() * 900000)}`
+    // Never trust claimedBySub/claimedByUid from the request body; derive from verified Auth0 session.
+    const sessionUser = await auth0SessionResolver(req).catch(() => null)
+    const claimant = sessionUser?.sub ? String(sessionUser.sub) : 'guest'
 
-    const repairRecord = {
-      rmsNumber,
+    const baseRecord = {
       status: 'kit_requested',
-      claimedByUid: claimedByUid || 'guest',
+      claimedByUid: claimant,
+      claimedBySub: claimant,
       itemDetails: {
         deviceBrand: itemDetails.deviceBrand.trim(),
         deviceModel: itemDetails.deviceModel.trim(),
@@ -152,30 +160,71 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       updatedAt: new Date().toISOString(),
     }
 
-    // Durable proof of acceptance for disputes: Firestore writes below are best-effort (and are
-    // currently denied by firestore.rules), so also emit a structured log line. No PII.
+    // Write to Neon Postgres (insert-only, server-generated ID with collision retry)
+    let persistedToPostgres = false
+    let rmsNumber: string | undefined
+
+    if (shouldUsePostgres()) {
+      try {
+        const pgRes = await createRepairRequestPg({
+          ...baseRecord,
+          customerEmail: baseRecord.shippingKit.email,
+        })
+        if (pgRes.saved && pgRes.rmsNumber) {
+          persistedToPostgres = true
+          rmsNumber = pgRes.rmsNumber
+        }
+      } catch (pgErr: any) {
+        console.warn('[RepairRequests API] Postgres write warning:', pgErr?.message)
+        if (!shouldUseFirestore()) {
+          return res.status(503).json({
+            success: false,
+            error: 'We could not save your mail-in repair request right now. Please try again or contact us directly.',
+          })
+        }
+      }
+    }
+
+    // Always generate a hard-to-guess server-side RMS ID if Postgres did not assign one.
+    if (!rmsNumber) {
+      rmsNumber = generateRmsNumber()
+    }
+
+    const repairRecord = {
+      rmsNumber,
+      ...baseRecord,
+    }
+
+    // Durable proof of acceptance for disputes (no PII).
     console.info(
       '[RepairRequests API] terms accepted',
       JSON.stringify({ rmsNumber, accepted: termsAcceptance.accepted, acceptedAt: termsAcceptance.acceptedAt, termsVersion: termsAcceptance.termsVersion })
     )
 
-    // Write to Firestore; fail loudly if the request could not be persisted.
-    let persisted = false
-    if (db) {
+    // Write to Firestore when PLATFORM_DATA_BACKEND is 'firestore' (default) or 'dual'
+    let persistedToFirestore = false
+    if (shouldUseFirestore() && db) {
       try {
         const docRef = doc(db, 'repair_requests', rmsNumber)
+        // firestore.rules allows only the existing fields; claimedByUid carries the verified claimant.
+        const { claimedBySub: _claimedBySub, ...firestoreRecord } = repairRecord
         await setDoc(docRef, {
-          ...repairRecord,
+          ...firestoreRecord,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         })
-        persisted = true
+        persistedToFirestore = true
       } catch (firestoreErr: any) {
-        console.error('[RepairRequests API] Firestore write failed:', firestoreErr?.message)
+        if (!persistedToPostgres) {
+          console.error('[RepairRequests API] Firestore write failed:', firestoreErr?.message)
+        } else {
+          console.warn('[RepairRequests API] Firestore dual-write warning (Postgres succeeded):', firestoreErr?.message)
+        }
       }
     }
 
-    if (!persisted) {
+    // Never return 200 unless at least one backing store actually persisted the request.
+    if (!persistedToPostgres && !persistedToFirestore) {
       return res.status(503).json({
         success: false,
         error: 'We could not save your mail-in repair request right now. Please try again or contact us directly.',
