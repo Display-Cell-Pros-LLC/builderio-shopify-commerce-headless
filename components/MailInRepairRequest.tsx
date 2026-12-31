@@ -24,7 +24,12 @@ import {
 } from 'lucide-react'
 import { compressImageFile } from '../lib/utils/image-compression'
 import { BUSINESS_INFO } from '../lib/business-info'
-import { MAIL_IN_SHIPPING_POLICY, MAIL_IN_TERMS } from '../lib/pricing/mail-in-policy'
+import {
+  MAIL_IN_ACCEPT_LABEL,
+  MAIL_IN_FORM_ONLY_SENTENCE,
+  MAIL_IN_SHIPPING_POLICY,
+  MAIL_IN_TERMS,
+} from '../lib/pricing/mail-in-policy'
 
 export interface MailInRepairRequestProps {
   className?: string
@@ -60,6 +65,7 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
   // Submission & receipt state
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [termsAccepted, setTermsAccepted] = useState<boolean>(false)
   const [submissionResult, setSubmissionResult] = useState<{
     success: boolean
     rmsNumber: string
@@ -196,6 +202,11 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
       return
     }
 
+    if (!termsAccepted) {
+      alert('Please check the box to agree to the diagnostic fee and cancellation terms.')
+      return
+    }
+
     setIsSubmitting(true)
     setSubmitError(null)
 
@@ -253,6 +264,7 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
             batteryUnder30: true,
             accessoriesRemoved: true,
           },
+          termsAcceptance: { accepted: termsAccepted },
         }),
       })
       const apiJson = await apiResponse.json().catch(() => null)
@@ -651,11 +663,32 @@ export const MailInRepairRequest: React.FC<MailInRepairRequestProps> = ({
             </div>
           )}
 
+          {/* Diagnostic fee & cancellation terms: explicit agreement, never pre-checked */}
+          <div
+            className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-xs text-amber-950 space-y-3"
+            data-testid="mail-in-fee-terms"
+          >
+            <p className="font-bold leading-relaxed" data-testid="mail-in-fee-terms-text">
+              {MAIL_IN_TERMS} {MAIL_IN_FORM_ONLY_SENTENCE}
+            </p>
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                required
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                data-testid="mail-in-terms-checkbox"
+              />
+              <span className="font-semibold text-neutral-900">{MAIL_IN_ACCEPT_LABEL}</span>
+            </label>
+          </div>
+
           {/* Submit Button */}
           <div className="flex justify-end pt-2">
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !termsAccepted}
               className="py-3 px-8 rounded-xl bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs inline-flex items-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               {isSubmitting ? (

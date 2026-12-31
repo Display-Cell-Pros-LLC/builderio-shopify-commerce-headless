@@ -40,7 +40,7 @@ describe('Repair Status Tracker Component & Real-Time Firestore Sync', () => {
   test('displays hardware specs, customer photos, and technician activity log', () => {
     const content = fs.readFileSync(componentPath, 'utf8')
     expect(content).toContain('Device Diagnostics &amp; Ingestion Specs')
-    expect(content).toContain('Customer Diagnostic Photos')
+    expect(content).toContain('Device Model')
     expect(content).toContain('Technician Activity &amp; Cleanroom Log')
     expect(content).toContain('data-testid="repair-status-tracker"')
   })

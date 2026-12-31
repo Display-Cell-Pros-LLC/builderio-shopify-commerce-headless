@@ -18,6 +18,8 @@ import {
 } from 'recharts';
 import { ShieldAlert, ShieldCheck, AlertTriangle, Activity, Filter, RefreshCw, Lock, Zap, Download } from 'lucide-react';
 import { AdminGuard } from '../auth/AdminGuard';
+import { useAuth } from '../../hooks/useAuth';
+import { adminIdTokenHeaders } from '../../lib/admin-id-token-header';
 
 export interface SecurityEventLog {
   id: string;
@@ -65,6 +67,7 @@ const TOP_VIOLATING_IPS = [
 ];
 
 export default function SecurityDashboard() {
+  const { user: fbUser, getIdToken } = useAuth();
   const [filterType, setFilterType] = useState<string>('ALL');
   const [timeRange, setTimeRange] = useState<string>('24h');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -72,9 +75,12 @@ export default function SecurityDashboard() {
 
   const loadEventsFromApi = useCallback(async (): Promise<SecurityEventLog[] | null> => {
     try {
+      const idToken = fbUser ? await getIdToken() : null;
+      // The ID token goes on its own header so the browser keeps sending cached /admin Basic Auth credentials.
       const res = await fetch('/api/admin/security-events', {
         method: 'GET',
         credentials: 'same-origin',
+        headers: adminIdTokenHeaders(idToken),
       });
       if (!res.ok) return null;
       const json = await res.json();
@@ -91,7 +97,7 @@ export default function SecurityDashboard() {
     } catch {
       return null;
     }
-  }, []);
+  }, [fbUser, getIdToken]);
 
   useEffect(() => {
     let cancelled = false;
