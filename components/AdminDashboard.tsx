@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { CheckCircle, AlertCircle, Loader2, Terminal, Shield, Package, ShoppingCart, Search, CreditCard, Box, User, ExternalLink, Info } from 'lucide-react';
 
 interface HealthStatus {
@@ -77,6 +77,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'health' | 'cli' | 'ucp' | 'team' | 'slack-queue'>('health');
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const usersRequestSeq = useRef(0);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -138,6 +139,7 @@ export default function AdminDashboard() {
 
     let mounted = true;
     async function loadUsers() {
+      const seq = ++usersRequestSeq.current;
       try {
         const idToken = fbUser ? await getIdToken() : null;
         const res = await fetch('/api/admin/users', {
@@ -145,16 +147,18 @@ export default function AdminDashboard() {
           headers: adminIdTokenHeaders(idToken),
           credentials: 'same-origin',
         });
+        if (!mounted || seq !== usersRequestSeq.current) return;
         if (!res.ok) {
-          if (mounted) setUsers([]);
+          setUsers([]);
           return;
         }
         const json = await res.json();
-        if (mounted && json?.success && Array.isArray(json.users)) {
+        if (!mounted || seq !== usersRequestSeq.current) return;
+        if (json?.success && Array.isArray(json.users)) {
           setUsers(json.users as UserProfile[]);
         }
       } catch {
-        if (mounted) setUsers([]);
+        if (mounted && seq === usersRequestSeq.current) setUsers([]);
       }
     }
 
@@ -196,6 +200,7 @@ export default function AdminDashboard() {
         setStatusNotice(json?.error || 'Insufficient permissions to change user role.');
         return;
       }
+      usersRequestSeq.current += 1;
       setUsers((prev) =>
         prev.map((u) => (u.uid === targetUid ? { ...u, role: newRole as UserProfile['role'] } : u))
       );
