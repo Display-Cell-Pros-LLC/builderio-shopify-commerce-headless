@@ -49,4 +49,16 @@ describe('Phase 2 review fixes', () => {
     expect(src).toContain('if (!isCurrent()) return')
     expect(src).toContain('activeController.current?.abort()')
   })
+
+  test('repair tracker keeps the last good record when a refresh is rate-limited or fails', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    expect(src).toContain('res.status === 404')
+    expect(src).toContain('Keep the last good record')
+  })
+
+  test('admin user list ignores a poll that finishes after a role change', () => {
+    const src = read('components/AdminDashboard.tsx')
+    expect(src).toContain('usersRequestSeq')
+    expect(src).toContain('seq !== usersRequestSeq.current')
+  })
 })
