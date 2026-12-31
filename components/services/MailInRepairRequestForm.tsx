@@ -283,7 +283,7 @@ export const MailInRepairRequestForm: React.FC<MailInRepairRequestFormProps> = (
         batteryUnder30,
         accessoriesRemoved,
       },
-      termsAcceptance: { accepted: true },
+      termsAcceptance: { accepted: termsAccepted },
       estimatedCost: {
         part: deviceBrand === 'Apple' ? 149.99 : 129.99,
         labor: 35.0,
