@@ -6,10 +6,22 @@ const ts = require('typescript')
 // Execute the persistence portion of each form's submit handler with mocked storage and network.
 async function runSubmission(file, apiMode, directMode = 'ok') {
   const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
-  const start = src.indexOf('    let directSaved = false')
-  const end = src.indexOf('      const finalRms =', start)
-  if (start < 0 || end < 0) throw new Error('Could not locate submission persistence code')
-  const body = src.slice(start, end) + '\n return { finalRms: (apiSaved && apiJson?.rmsNumber) || rmsNumber || generatedRms, apiSaved, directSaved }\n } catch (e) { throw e }'
+  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  let submission = null
+  function visit(node) {
+    if (
+      ts.isTryStatement(node) &&
+      node.tryBlock.getText(sf).includes("fetch('/api/repair-requests'") &&
+      node.finallyBlock
+    ) {
+      // Capture the enclosing try statement; nested try statements are visited later.
+      if (!submission) submission = node
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  if (!submission) throw new Error('Could not locate submission persistence code')
+
   const writes = []
   const calls = []
   const state = { error: null }
@@ -30,6 +42,12 @@ async function runSubmission(file, apiMode, directMode = 'ok') {
     city: 'Spokane',
     state: 'WA',
     zip: '99201',
+    setSubmissionResult(value) { state.success = value },
+    setIsSubmitting() {},
+    onSubmitted: undefined,
+    sessionStorage: { removeItem() {} },
+    deviceBrand: 'Apple',
+    termsAccepted: true,
     BUSINESS_INFO: { phoneDisplay: 'phone', email: 'support@example.com' },
     console: { warn() {}, error() {} },
     alert() {},
@@ -57,7 +75,7 @@ async function runSubmission(file, apiMode, directMode = 'ok') {
       }
     },
   }
-  const js = ts.transpileModule('(async () => {\n' + body + '\n})()', {
+  const js = ts.transpileModule('(async () => {\n' + submission.getText(sf) + '\n})()', {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText
   const result = await vm.runInNewContext(js, context)
@@ -67,24 +85,20 @@ async function runSubmission(file, apiMode, directMode = 'ok') {
 describe.each([
   'components/MailInRepairRequest.tsx',
   'components/services/MailInRepairRequestForm.tsx',
-])('%s creates one repair request', (file) => {
-  test('uses only the server record when the API saves', async () => {
+])('%s persists repairs only through the server', (file) => {
+  test('shows success with the server-generated ID when the API saves', async () => {
     const out = await runSubmission(file, 'ok')
     expect(out.calls).toEqual(['api'])
     expect(out.writes).toEqual(['DCP-RMS-AABBCC112233'])
-    expect(out.result.finalRms).toBe('DCP-RMS-AABBCC112233')
+    expect(out.state.success).toMatchObject({ success: true, rmsNumber: 'DCP-RMS-AABBCC112233' })
+    expect(out.writes).toHaveLength(1)
   })
 
-  test('falls back to direct Firestore when the API cannot save', async () => {
-    const out = await runSubmission(file, 'unavailable')
-    expect(out.calls).toEqual(['api', 'direct'])
-    expect(out.writes).toEqual(['DCP-RMS-111111'])
-    expect(out.result.finalRms).toBe('DCP-RMS-111111')
-  })
-
-  test.each(['unavailable', 'network'])('shows an error when %s API and direct writes both fail', async (mode) => {
-    const out = await runSubmission(file, mode, 'denied')
+  test.each(['unavailable', 'network', 'invalid'])('shows an error and does not save directly when API is %s', async (mode) => {
+    const out = await runSubmission(file, mode)
+    expect(out.calls).toEqual(['api'])
     expect(out.writes).toEqual([])
+    expect(out.state.success).toBeUndefined()
     expect(out.state.error).toBeTruthy()
   })
 })

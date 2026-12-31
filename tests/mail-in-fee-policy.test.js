@@ -119,7 +119,7 @@ describe('Checkbox sentence appears only in the Form, above the final submit but
     const usedIn = (needle) =>
       MAIL_IN_SURFACES.filter((rel) => read(rel).includes(needle)).sort()
     for (const name of ['MAIL_IN_FORM_ONLY_SENTENCE', 'MAIL_IN_ACCEPT_LABEL']) {
-      expect(usedIn(name)).toEqual(['components/services/MailInRepairRequestForm.tsx'])
+      expect(usedIn(name)).toEqual(['components/MailInRepairRequest.tsx', 'components/services/MailInRepairRequestForm.tsx'])
     }
     for (const literal of [EXPECTED_FORM_ONLY, EXPECTED_LABEL]) {
       expect(usedIn(literal)).toEqual([])
@@ -147,7 +147,8 @@ describe('Checkbox sentence appears only in the Form, above the final submit but
     expect(form).toMatch(/disabled=\{isSubmitting \|\| !isSopReady \|\| !termsAccepted\}/)
     expect(form).toMatch(/checked=\{termsAccepted\}/)
     expect(form).toMatch(/if \(!termsAccepted\)/)
-    expect(form).toContain('termsAcceptance: { accepted: true }')
+    expect(form).toContain('termsAcceptance: { accepted: termsAccepted }')
+    expect(form).not.toContain('termsAcceptance: { accepted: true }')
   })
 })
 
