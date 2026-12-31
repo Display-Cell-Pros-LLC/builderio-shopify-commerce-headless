@@ -14,7 +14,7 @@ export default function LoginButton({
   returnTo = '/',
   children,
 }: LoginButtonProps) {
-  const loginUrl = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`
+  const loginUrl = `/auth/login?returnTo=${encodeURIComponent(returnTo)}`
 
   return (
     <a

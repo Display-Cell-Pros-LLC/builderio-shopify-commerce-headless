@@ -14,7 +14,7 @@ export default function LogoutButton({
   returnTo = '/',
   children,
 }: LogoutButtonProps) {
-  const logoutUrl = `/api/auth/logout?returnTo=${encodeURIComponent(returnTo)}`
+  const logoutUrl = `/auth/logout?returnTo=${encodeURIComponent(returnTo)}`
 
   return (
     <a

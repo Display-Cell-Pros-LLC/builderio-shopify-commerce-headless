@@ -1,33 +1,21 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
-import { auth0 } from '../../../lib/auth0'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  try {
-    const host = req.headers.host || 'localhost:3000'
-    const protocol = req.headers['x-forwarded-proto'] || 'http'
-    const url = new URL(req.url || '/api/auth', `${protocol}://${host}`)
-    
-    const headers = new Headers()
-    Object.entries(req.headers).forEach(([k, v]) => {
-      if (v) headers.set(k, Array.isArray(v) ? v.join(', ') : v)
-    })
+const LEGACY_AUTH_ROUTES = new Set(['login', 'logout', 'callback', 'profile'])
 
-    const request = new Request(url.toString(), {
-      method: req.method,
-      headers,
-    })
-
-    const response = await auth0.middleware(request)
-
-    res.status(response.status)
-    response.headers.forEach((value, key) => {
-      res.setHeader(key, value)
-    })
-
-    const text = await response.text()
-    return res.send(text)
-  } catch (error: any) {
-    console.error('[Auth0 Webhook Handler Error]:', error)
-    return res.status(500).json({ error: error?.message || 'Auth0 authentication error' })
+/**
+ * Legacy Auth0 entry points. The SDK v4 handles these under /auth/*, from proxy.ts.
+ * Old links such as /api/auth/login?returnTo=... are redirected there with the query kept.
+ */
+export default function handler(req: NextApiRequest, res: NextApiResponse) {
+  const segments = req.query.auth0
+  const route = Array.isArray(segments) && segments.length === 1 ? segments[0] : ''
+  if (!LEGACY_AUTH_ROUTES.has(route)) {
+    res.status(404).json({ error: 'Not found' })
+    return
   }
+
+  const queryIndex = (req.url || '').indexOf('?')
+  const query = queryIndex >= 0 ? (req.url || '').slice(queryIndex) : ''
+  res.setHeader('Cache-Control', 'no-store')
+  res.redirect(307, '/auth/' + route + query)
 }
