@@ -61,4 +61,11 @@ describe('Phase 2 review fixes', () => {
     expect(src).toContain('usersRequestSeq')
     expect(src).toContain('seq !== usersRequestSeq.current')
   })
+
+  test('repair tracker drops the previous repair when a different RMS lookup fails', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    expect(src).toContain('Drop a record that belongs to a different RMS')
+    expect(src).toContain('prevRms === cleanRms ? prev : null')
+    expect(src).toContain('res.status === 404')
+  })
 })

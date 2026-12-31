@@ -169,6 +169,13 @@ export const RepairStatusTracker: React.FC<RepairStatusTrackerProps> = ({
     const timer = setTimeout(() => {
       setLoading(true)
       setErrorMessage('')
+      // Drop a record that belongs to a different RMS before this lookup finishes.
+      // A later 429, 5xx, or network error must not keep showing the previous repair.
+      setRecord((prev: any) => {
+        if (!prev) return prev
+        const prevRms = String(prev.rmsNumber || '').trim().toUpperCase()
+        return prevRms === cleanRms ? prev : null
+      })
       void fetchFromApi(cleanRms).then(() => setIsLiveConnected(true))
     }, 0)
 
