@@ -31,47 +31,13 @@ export interface SecurityEventLog {
   severity: 'low' | 'medium' | 'high';
 }
 
-const INITIAL_EVENTS: SecurityEventLog[] = [
-  { id: 'evt-101', type: 'RATE_LIMIT_EXCEEDED', timestamp: '10:45:12', clientIp: '192.168.1.42', path: '/api/agent/token', userAgent: 'python-requests/2.28.1', severity: 'high' },
-  { id: 'evt-102', type: 'CORS_VIOLATION', timestamp: '10:42:01', clientIp: '45.33.18.90', path: '/api/observability/log', userAgent: 'Mozilla/5.0 (Unknown)', severity: 'medium' },
-  { id: 'evt-103', type: 'RATE_LIMIT_EXCEEDED', timestamp: '10:38:55', clientIp: '192.168.1.42', path: '/api/agent/token', userAgent: 'python-requests/2.28.1', severity: 'high' },
-  { id: 'evt-104', type: 'UNAUTHORIZED_ACCESS', timestamp: '10:30:10', clientIp: '185.220.101.5', path: '/api/admin/config', userAgent: 'curl/7.68.0', severity: 'high' },
-  { id: 'evt-105', type: 'CORS_VIOLATION', timestamp: '10:22:18', clientIp: '104.28.19.11', path: '/api/cart', userAgent: 'Safari/537.36', severity: 'low' },
-  { id: 'evt-106', type: 'RATE_LIMIT_EXCEEDED', timestamp: '10:15:30', clientIp: '203.0.113.195', path: '/api/checkout', userAgent: 'Go-http-client/1.1', severity: 'medium' },
-  { id: 'evt-107', type: 'CORS_VIOLATION', timestamp: '10:05:44', clientIp: '198.51.100.8', path: '/api/observability/log', userAgent: 'PostmanRuntime/7.29.2', severity: 'medium' },
-  { id: 'evt-108', type: 'RATE_LIMIT_EXCEEDED', timestamp: '09:55:02', clientIp: '192.168.1.42', path: '/api/agent/token', userAgent: 'python-requests/2.28.1', severity: 'high' },
-];
-
-const TIME_SERIES_DATA = [
-  { time: '08:00', rateLimits: 2, corsViolations: 1, unauthorized: 0 },
-  { time: '08:30', rateLimits: 4, corsViolations: 3, unauthorized: 1 },
-  { time: '09:00', rateLimits: 9, corsViolations: 2, unauthorized: 0 },
-  { time: '09:30', rateLimits: 15, corsViolations: 5, unauthorized: 2 },
-  { time: '10:00', rateLimits: 22, corsViolations: 8, unauthorized: 1 },
-  { time: '10:30', rateLimits: 18, corsViolations: 4, unauthorized: 3 },
-  { time: '11:00', rateLimits: 28, corsViolations: 11, unauthorized: 2 },
-];
-
-const EVENT_TYPE_PIE_DATA = [
-  { name: 'Rate Limit Hits', value: 98, color: '#ef4444' },
-  { name: 'CORS Rejections', value: 34, color: '#f59e0b' },
-  { name: 'Unauthorized Access', value: 9, color: '#8b5cf6' },
-];
-
-const TOP_VIOLATING_IPS = [
-  { ip: '192.168.1.42', hits: 48, status: 'Blocked' },
-  { ip: '185.220.101.5', hits: 24, status: 'Flagged' },
-  { ip: '45.33.18.90', hits: 19, status: 'Monitored' },
-  { ip: '203.0.113.195', hits: 14, status: 'Monitored' },
-  { ip: '104.28.19.11', hits: 8, status: 'Allowed' },
-];
-
 export default function SecurityDashboard() {
   const { user: fbUser, getIdToken } = useAuth();
   const [filterType, setFilterType] = useState<string>('ALL');
   const [timeRange, setTimeRange] = useState<string>('24h');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
-  const [events, setEvents] = useState<SecurityEventLog[]>(INITIAL_EVENTS);
+  const [events, setEvents] = useState<SecurityEventLog[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadEventsFromApi = useCallback(async (): Promise<SecurityEventLog[] | null> => {
     try {
@@ -84,7 +50,8 @@ export default function SecurityDashboard() {
       });
       if (!res.ok) return null;
       const json = await res.json();
-      if (!json?.success || !Array.isArray(json.events) || json.events.length === 0) return null;
+      // An empty list is a real result when Neon has no security events yet.
+      if (!json?.success || !Array.isArray(json.events)) return null;
       return json.events.map((data: Record<string, any>, idx: number) => ({
         id: String(data.id ?? idx),
         type: (data.type as SecurityEventLog['type']) || 'UNAUTHORIZED_ACCESS',
@@ -99,27 +66,65 @@ export default function SecurityDashboard() {
     }
   }, [fbUser, getIdToken]);
 
+  const applyLoadedEvents = useCallback((loaded: SecurityEventLog[] | null) => {
+    if (loaded) {
+      setEvents(loaded);
+      setLoadError(null);
+      return;
+    }
+    setEvents([]);
+    setLoadError('Could not load security events.');
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     loadEventsFromApi().then((loaded) => {
-      if (!cancelled && loaded) {
-        setEvents(loaded);
-      }
+      if (!cancelled) applyLoadedEvents(loaded);
     });
     return () => {
       cancelled = true;
     };
-  }, [loadEventsFromApi]);
+  }, [loadEventsFromApi, applyLoadedEvents]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const loaded = await loadEventsFromApi();
-      if (loaded) setEvents(loaded);
+      applyLoadedEvents(await loadEventsFromApi());
     } finally {
       setIsRefreshing(false);
     }
   };
+
+  const rateLimitHits = events.filter((e) => e.type === 'RATE_LIMIT_EXCEEDED').length;
+  const corsRejections = events.filter((e) => e.type === 'CORS_VIOLATION').length;
+  const unauthorizedHits = events.filter((e) => e.type === 'UNAUTHORIZED_ACCESS').length;
+  const timeSeriesData = useMemo(() => {
+    const buckets = new Map<string, { time: string; rateLimits: number; corsViolations: number; unauthorized: number }>();
+    for (const evt of events) {
+      const time = evt.timestamp || 'Unknown';
+      const row = buckets.get(time) || { time, rateLimits: 0, corsViolations: 0, unauthorized: 0 };
+      if (evt.type === 'RATE_LIMIT_EXCEEDED') row.rateLimits += 1;
+      else if (evt.type === 'CORS_VIOLATION') row.corsViolations += 1;
+      else row.unauthorized += 1;
+      buckets.set(time, row);
+    }
+    return Array.from(buckets.values());
+  }, [events]);
+  const eventTypePieData = [
+    { name: 'Rate Limit Hits', value: rateLimitHits, color: '#ef4444' },
+    { name: 'CORS Rejections', value: corsRejections, color: '#f59e0b' },
+    { name: 'Unauthorized Access', value: unauthorizedHits, color: '#8b5cf6' },
+  ];
+  const topViolatingIps = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const evt of events) {
+      counts.set(evt.clientIp, (counts.get(evt.clientIp) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .map(([ip, hits]) => ({ ip, hits }))
+      .sort((a, b) => b.hits - a.hits)
+      .slice(0, 5);
+  }, [events]);
 
   const filteredEvents = useMemo(() => {
     if (filterType === 'ALL') return events;
@@ -141,16 +146,16 @@ export default function SecurityDashboard() {
     // Header 2: Security Events Timeline Chart Data
     csvRows.push('--- SECURITY EVENTS TIMELINE (CHART DATA) ---');
     csvRows.push('Time,Rate Limit Hits,CORS Violations,Unauthorized Access');
-    TIME_SERIES_DATA.forEach((row) => {
+    timeSeriesData.forEach((row) => {
       csvRows.push(`${row.time},${row.rateLimits},${row.corsViolations},${row.unauthorized}`);
     });
 
     csvRows.push('');
     // Header 3: Top Threat IP Data
     csvRows.push('--- TOP THREAT IP ADDRESSES ---');
-    csvRows.push('IP Address,Violations Count,Quarantine Status');
-    TOP_VIOLATING_IPS.forEach((row) => {
-      csvRows.push(`${row.ip},${row.hits},${row.status}`);
+    csvRows.push('IP Address,Violations Count');
+    topViolatingIps.forEach((row) => {
+      csvRows.push(`${row.ip},${row.hits}`);
     });
 
     const blob = new Blob([csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -214,8 +219,8 @@ export default function SecurityDashboard() {
         <div className="p-5 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Rate Limit Hits</p>
-            <p className="text-2xl font-extrabold text-red-600 dark:text-red-400 mt-1">98</p>
-            <span className="text-xs text-red-500 font-medium">+14% vs last window</span>
+            <p className="text-2xl font-extrabold text-red-600 dark:text-red-400 mt-1">{rateLimitHits}</p>
+            <span className="text-xs text-red-500 font-medium">From loaded security events</span>
           </div>
           <div className="p-3 bg-red-50 dark:bg-red-950/40 rounded-xl">
             <Zap className="w-6 h-6 text-red-600 dark:text-red-400" />
@@ -225,8 +230,8 @@ export default function SecurityDashboard() {
         <div className="p-5 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">CORS Rejections</p>
-            <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">34</p>
-            <span className="text-xs text-amber-500 font-medium">-5% vs last window</span>
+            <p className="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">{corsRejections}</p>
+            <span className="text-xs text-amber-500 font-medium">From loaded security events</span>
           </div>
           <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl">
             <ShieldAlert className="w-6 h-6 text-amber-600 dark:text-amber-400" />
@@ -235,9 +240,9 @@ export default function SecurityDashboard() {
 
         <div className="p-5 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Blocked Threat IPs</p>
-            <p className="text-2xl font-extrabold text-purple-600 dark:text-purple-400 mt-1">5</p>
-            <span className="text-xs text-purple-500 font-medium">Auto-quarantined</span>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Distinct Client IPs</p>
+            <p className="text-2xl font-extrabold text-purple-600 dark:text-purple-400 mt-1">{topViolatingIps.length}</p>
+            <span className="text-xs text-purple-500 font-medium">From loaded security events</span>
           </div>
           <div className="p-3 bg-purple-50 dark:bg-purple-950/40 rounded-xl">
             <AlertTriangle className="w-6 h-6 text-purple-600 dark:text-purple-400" />
@@ -246,9 +251,9 @@ export default function SecurityDashboard() {
 
         <div className="p-5 bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">System Health</p>
-            <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">99.8%</p>
-            <span className="text-xs text-emerald-500 font-medium">Alert Notifier Active</span>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Loaded Events</p>
+            <p className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">{events.length}</p>
+            <span className="text-xs text-emerald-500 font-medium">{loadError || 'No sample events are shown'}</span>
           </div>
           <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 rounded-xl">
             <ShieldCheck className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
@@ -270,7 +275,7 @@ export default function SecurityDashboard() {
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={TIME_SERIES_DATA} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <AreaChart data={timeSeriesData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorRate" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#ef4444" stopOpacity={0.8} />
@@ -301,8 +306,8 @@ export default function SecurityDashboard() {
           <div className="h-60 w-full flex items-center justify-center">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={EVENT_TYPE_PIE_DATA} cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={5} dataKey="value">
-                  {EVENT_TYPE_PIE_DATA.map((entry, index) => (
+                <Pie data={eventTypePieData} cx="50%" cy="50%" innerRadius={60} outerRadius={85} paddingAngle={5} dataKey="value">
+                  {eventTypePieData.map((entry, index) => (
                     <Cell key={`cell-${index}`} fill={entry.color} />
                   ))}
                 </Pie>
@@ -321,7 +326,7 @@ export default function SecurityDashboard() {
           <h2 className="text-base font-semibold">Top Threat IP Addresses</h2>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={TOP_VIOLATING_IPS} layout="vertical" margin={{ top: 5, right: 10, left: 20, bottom: 5 }}>
+              <BarChart data={topViolatingIps} layout="vertical" margin={{ top: 5, right: 10, left: 20, bottom: 5 }}>
                 <CartesianGrid strokeDasharray="3 3" opacity={0.15} />
                 <XAxis type="number" stroke="#9ca3af" fontSize={12} />
                 <YAxis dataKey="ip" type="category" stroke="#9ca3af" fontSize={11} width={80} />
@@ -371,6 +376,13 @@ export default function SecurityDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
+                {filteredEvents.length === 0 && (
+                  <tr>
+                    <td className="py-4 px-3 text-gray-500" colSpan={5}>
+                      {loadError || 'No security events recorded yet.'}
+                    </td>
+                  </tr>
+                )}
                 {filteredEvents.map((evt) => (
                   <tr key={evt.id} className="hover:bg-gray-50 dark:hover:bg-gray-750 transition">
                     <td className="py-2.5 px-3 font-mono text-gray-400">{evt.timestamp}</td>
