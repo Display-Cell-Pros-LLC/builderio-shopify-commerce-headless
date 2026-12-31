@@ -539,6 +539,13 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y">
+                {users.length === 0 && (
+                  <tr>
+                    <td className="px-6 py-6 text-sm text-neutral-500" colSpan={3}>
+                      No users are stored yet. Owner access still comes from the verified owner email allowlist.
+                    </td>
+                  </tr>
+                )}
                 {users.map((u) => (
                   <tr key={u.uid} className="hover:bg-neutral-50/50 transition-colors">
                     <td className="px-6 py-4">

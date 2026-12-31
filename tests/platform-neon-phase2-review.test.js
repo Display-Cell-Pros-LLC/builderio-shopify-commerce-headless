@@ -68,4 +68,25 @@ describe('Phase 2 review fixes', () => {
     expect(src).toContain('prevRms === cleanRms ? prev : null')
     expect(src).toContain('res.status === 404')
   })
+
+  test('security dashboard does not keep sample events when the API returns an empty list', () => {
+    const src = read('components/security/SecurityDashboard.tsx')
+    expect(src).not.toContain('INITIAL_EVENTS')
+    expect(src).not.toContain('evt-101')
+    expect(src).not.toContain('99.8%')
+    expect(src).toContain('useState<SecurityEventLog[]>([])')
+    expect(src).toContain('No security events recorded yet.')
+    expect(src).toContain('An empty list is a real result')
+  })
+
+  test('admin team table explains an empty user list without removing owner access', () => {
+    const src = read('components/AdminDashboard.tsx')
+    expect(src).toContain('No users are stored yet. Owner access still comes from the verified owner email allowlist.')
+  })
+
+  test('repair tracker shows the API not-found message', () => {
+    const src = read('components/services/RepairStatusTracker.tsx')
+    expect(src).toContain('res.status === 404')
+    expect(src).toContain('json.error')
+  })
 })
