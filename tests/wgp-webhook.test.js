@@ -147,9 +147,13 @@ describe('WGP webhook route: signature (HMAC-SHA256 of timestamp.rawBody)', () =
   test('timestamps more than 5 minutes old or ahead are rejected', () => {
     const r = run(`
       const ev = ${JSON.stringify(shipped)}
-      const old = String(Math.floor(Date.now() / 1000) - 301)
-      const future = String(Math.floor(Date.now() / 1000) + 301)
-      const edge = String(Math.floor(Date.now() / 1000) - 290)
+      // Freeze the clock so time spent handling a delivery cannot move the
+      // one-second boundary cases back inside the allowed window.
+      const fixedNow = Date.now()
+      Date.now = () => fixedNow
+      const old = String(Math.floor(fixedNow / 1000) - 301)
+      const future = String(Math.floor(fixedNow / 1000) + 301)
+      const edge = String(Math.floor(fixedNow / 1000) - 290)
       out({
         old: (await deliver(ev, { ts: old })).status,
         future: (await deliver(ev, { ts: future })).status,
