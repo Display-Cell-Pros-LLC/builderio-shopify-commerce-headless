@@ -16,8 +16,8 @@
 export type TribalVerificationMode = 'manual' | 'review' | 'stripe'
 
 export const TRIBAL_SUPPORT = {
-  phoneDisplay: '(509) 255-3852',
-  phoneHref: 'tel:+15092553852',
+  phoneDisplay: '(509) 508-5648',
+  phoneHref: 'tel:+15095085648',
   email: 'support@displaycellpros.com',
   emailHref: `mailto:support@displaycellpros.com?subject=${encodeURIComponent('Tribal enrollment review request')}`,
 } as const
