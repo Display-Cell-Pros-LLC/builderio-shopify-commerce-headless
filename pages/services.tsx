@@ -27,7 +27,7 @@ export default function ServicesPage() {
         <title>Mail-In Repair Services | Certified Smartphone &amp; Screen Repair | DisplayCellPros</title>
         <meta key="description"
           name="description"
-          content="Nationwide mail-in smartphone and tablet repair service. Shipping kit with a 2.0 lb box, certified technicians, 24-48h turnaround, and lifetime workmanship warranty."
+          content="Nationwide mail-in smartphone and tablet repair service. Shipping kit with a 2.0 lb box, certified technicians, 24-48h turnaround, and 90-day workmanship warranty."
         />
         <meta key="og:title" property="og:title" content="Mail-In Repair Services | DisplayCellPros" />
         <meta key="og:description"

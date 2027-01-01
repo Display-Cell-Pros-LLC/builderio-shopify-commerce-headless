@@ -20,7 +20,7 @@ export const SUPPORT_HOURS = {
   daysLabelSpaced: 'Wednesday – Saturday',
   timeLabel: '10:00 AM – 8:00 PM PT',
   timeLabelShort: '10 AM – 8 PM PT',
-  footerLine: 'Hours: Wednesday – Saturday, 10:00 AM – 8:00 PM PT',
+  footerLine: 'Mail-in repair only until Feb 1, 2027. Walk-in from Feb 1, 2027: Wed–Sat, 10:00 AM–8:00 PM PT.',
   spoken: 'Wednesday through Saturday, 10:00 AM to 8:00 PM Pacific',
   compact: 'Wed–Sat 10:00 AM – 8:00 PM PT',
   compactHyphen: 'Wed-Sat 10am - 8pm PT',

@@ -24,7 +24,7 @@ describe('prelaunch hours, mail-in-only, and tribal promo copy', () => {
 
   test('maintenance page shows new hours and does not offer mobile service now', () => {
     const html = read('content/maintenance-homepage.html')
-    expect(html).toContain('Wednesday – Saturday, 10:00 AM – 8:00 PM PT')
+    expect(html).toContain('Mail-in repair only until Feb 1, 2027. Walk-in from Feb 1, 2027: Wed–Sat, 10:00 AM–8:00 PM PT.')
     expect(html).toContain('Wednesday through Saturday, 10 AM to 8 PM PT')
     expect(html).not.toMatch(/Wednesday – Friday, 10:00 AM – 6:00 PM/)
     expect(html).not.toMatch(/mobile service is available/)
@@ -95,6 +95,6 @@ describe('prelaunch hours, mail-in-only, and tribal promo copy', () => {
   })
 
   test('canonical hours constant matches the approved schedule', () => {
-    expect(SUPPORT_HOURS.footerLine).toBe('Hours: Wednesday – Saturday, 10:00 AM – 8:00 PM PT')
+    expect(SUPPORT_HOURS.footerLine).toBe('Mail-in repair only until Feb 1, 2027. Walk-in from Feb 1, 2027: Wed–Sat, 10:00 AM–8:00 PM PT.')
   })
 })

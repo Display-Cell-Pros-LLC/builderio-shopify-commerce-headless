@@ -957,7 +957,7 @@ export const ProductDetail: React.FC<ProductDetailProps> = ({
                     <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                     <div>
                       <strong className="text-neutral-900 block">90-Day Coverage</strong>
-                      We stand behind all display screens and console components with a 90-day defect replacement warranty.
+                      Every repair (screens, batteries, charging ports, and other parts and labor) is covered for 90 days against parts defects and workmanship issues. Excludes physical cracking or new liquid damage.
                     </div>
                   </div>
                   <div className="flex items-start gap-2">

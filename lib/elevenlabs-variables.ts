@@ -35,8 +35,8 @@ export const DEFAULT_DYNAMIC_VARIABLES: Record<string, string> = {
   device_model: "Smartphone or Tablet",
   device_type: "Mobile Device",
   device_name: "Device",
-  warranty_policy: "1-Year Comprehensive Warranty",
-  warranty: "1-Year Comprehensive Warranty",
+  warranty_policy: "90-Day Warranty",
+  warranty: "90-Day Warranty",
   turnaround_time: "24 to 48 hours for mail-in bench work",
   eta: "25 to 45 minutes",
   pricing: "Upfront pricing; mail-in repairs have a $40 diagnostic fee, credited toward an approved repair",
@@ -116,7 +116,7 @@ export function resolveDynamicVariables(
         return "(509) 508-5648";
       }
       if (/warranty/i.test(key)) {
-        return "1-Year Comprehensive Warranty";
+        return "90-Day Warranty";
       }
       if (/time|turnaround|eta/i.test(key)) {
         return "25 to 45 minutes";

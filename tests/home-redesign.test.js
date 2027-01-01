@@ -102,7 +102,7 @@ describe('homepage redesign source guards', () => {
   })
 
   test('warranty badge uses the wording Ryan confirmed', () => {
-    expect(content).toContain("WARRANTY_RETURNS_TERM: string | null = '30-DAY RETURNS · UP TO 1-YEAR WARRANTY'")
+    expect(content).toContain("WARRANTY_RETURNS_TERM: string | null = '30-DAY RETURNS · 90-DAY WARRANTY'")
     expect(content).toContain("WARRANTY_BADGE_PREFIX = 'RETURNS & WARRANTY COVERED'")
     const card = read('components/products/ProductCard.tsx')
     // the badge must be allowed to wrap on narrow cards instead of overflowing
