@@ -36,13 +36,13 @@ For pricing, let customers know that exact quotes depend on the device model and
 ---
 
 ## WARRANTY & RETURN POLICY
-Display & Cell Pros is a repair service company and does NOT offer a return policy. Instead, we stand behind our work with a 90-day warranty on the following repairs:
+Display & Cell Pros is a repair service company and does NOT offer a return policy. Instead, we stand behind our work with a 90-day warranty on every repair, including:
 - Screen replacements
 - Battery replacements
 - Charging port replacements
 - Screen refurbishments
 
-If any of these covered repairs fail within 90 days due to a parts or workmanship defect, we will re-repair it at no charge. This warranty does not cover physical damage after service, liquid/water damage, or issues unrelated to the original repair. All other repair types are not covered under warranty.
+If any of these covered repairs fail within 90 days due to a parts or workmanship defect, we will re-repair it at no charge. This warranty does not cover physical damage after service, liquid/water damage, or issues unrelated to the original repair.
 
 ---
 

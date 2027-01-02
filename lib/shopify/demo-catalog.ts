@@ -13,7 +13,7 @@ export const DEMO_PRODUCTS: ShopifyProductDetailNode[] = [
     description:
       'Genuine OEM refurbished Dynamic AMOLED 2X capacitive touchscreen digitizer assembly for Samsung Galaxy S22 Ultra (SM-S908U, SM-S908B). Includes pre-installed aluminum frame, volume/power button flex, and ear speaker mesh. Supports 120Hz refresh rate and HDR10+ with factory color calibration.',
     descriptionHtml:
-      '<p>Genuine OEM refurbished <strong>Dynamic AMOLED 2X</strong> capacitive touchscreen digitizer assembly for Samsung Galaxy S22 Ultra (SM-S908U, SM-S908B). Includes pre-installed aluminum frame, volume/power button flex, and ear speaker mesh.</p><ul><li>Supports dynamic 120Hz refresh rate</li><li>HDR10+ with factory color calibration</li><li>High touch-sensitivity digitizer supporting S-Pen</li><li>1-year DisplayCellPros warranty</li></ul>',
+      '<p>Genuine OEM refurbished <strong>Dynamic AMOLED 2X</strong> capacitive touchscreen digitizer assembly for Samsung Galaxy S22 Ultra (SM-S908U, SM-S908B). Includes pre-installed aluminum frame, volume/power button flex, and ear speaker mesh.</p><ul><li>Supports dynamic 120Hz refresh rate</li><li>HDR10+ with factory color calibration</li><li>High touch-sensitivity digitizer supporting S-Pen</li><li>90-day DisplayCellPros warranty</li></ul>',
     availableForSale: true,
     productType: 'Screen Replacement',
     vendor: 'DisplayCellPros',

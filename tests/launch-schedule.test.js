@@ -12,7 +12,7 @@ describe('launch schedule', () => {
   test('relaunch date and hours constants are the approved values', () => {
     expect(RELAUNCH_DATE).toBe('2027-02-01')
     expect(BUSINESS_TIME_ZONE).toBe('America/Los_Angeles')
-    expect(SUPPORT_HOURS.footerLine).toBe('Hours: Wednesday – Saturday, 10:00 AM – 8:00 PM PT')
+    expect(SUPPORT_HOURS.footerLine).toBe('Mail-in repair only until Feb 1, 2027. Walk-in from Feb 1, 2027: Wed–Sat, 10:00 AM–8:00 PM PT.')
     expect(SUPPORT_HOURS.compact).toBe('Wed–Sat 10:00 AM – 8:00 PM PT')
     expect(SUPPORT_HOURS.spoken).toMatch(/Wednesday through Saturday/)
     expect(SUPPORT_HOURS.openingHours).toEqual([

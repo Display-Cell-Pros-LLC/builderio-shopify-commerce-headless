@@ -159,7 +159,7 @@ export default function TrackRepairPage({ authEnabled }: TrackRepairPageProps) {
                 results?
               </h3>
               <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-                Our Spokane repair specialists are available Wednesday–Saturday, 10:00 AM – 8:00 PM PT.
+                Mail-in repair only until Feb 1, 2027. Walk-in from Feb 1, 2027: Wed–Sat, 10:00 AM–8:00 PM PT.
                 Call us directly or submit a new mail-in repair request ($40
                 diagnostic fee, credited toward an approved repair).
               </p>

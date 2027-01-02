@@ -77,7 +77,7 @@
 
   if (copyBtn) {
     copyBtn.addEventListener('click', async function () {
-      const email = 'ryan@displaycellpros.com'
+      const email = 'support@displaycellpros.com'
       try {
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(email)

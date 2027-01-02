@@ -49,7 +49,7 @@ const samplePostCallWebhookEvent: ElevenLabsWebhookEvent = {
       {
         id: 'msg_4',
         role: 'agent',
-        message: 'Our express glass and OLED replacement for iPhone 15 Pro is $189.99 including our 1-year warranty. The repair typically takes about 45 minutes.',
+        message: 'Our express glass and OLED replacement for iPhone 15 Pro is $189.99 including our 90-day warranty. The repair typically takes about 45 minutes.',
         time_in_call_secs: 28,
       },
       {

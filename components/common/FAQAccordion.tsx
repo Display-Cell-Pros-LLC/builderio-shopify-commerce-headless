@@ -45,12 +45,12 @@ const FAQ_DATA: FAQItem[] = [
     id: 'warranty-durations',
     category: 'warranties',
     categoryLabel: 'Repair Warranties',
-    question: 'How long do warranties last for different repair types?',
+    question: 'How long does the repair warranty last?',
     answer:
-      'Warranty duration varies by the nature of the replacement part. Smartphone and tablet screen replacements receive our signature 1-Year Limited Warranty against manufacturer defects. Battery replacements carry a 1-Year Battery Performance Warranty covering sudden capacity drops below 80% or failure to charge. Component repairs (charge ports, speakers, cameras) include 6-month coverage, while specialized micro-soldering and motherboard logic repairs include a 90-day warranty.',
+      'Every repair (screens, batteries, charging ports, and other parts and labor) is covered for 90 days against parts defects and workmanship issues. Excludes physical cracking or new liquid damage.',
     highlights: [
-      'Screen Replacements: 1-Year Hardware Warranty',
-      'Battery Replacements: 1-Year Performance Warranty',
+      'Screen Replacements: 90-Day Warranty',
+      'Battery Replacements: 90-Day Warranty',
       'Micro-Soldering & Logic Board: 90-Day Coverage',
     ],
   },
@@ -313,7 +313,7 @@ export const FAQAccordion: React.FC<FAQAccordionProps> = ({
               <ShieldCheck className="h-6 w-6" aria-hidden="true" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-neutral-900">1-Year Warranty</p>
+              <p className="text-sm font-semibold text-neutral-900">90-Day Warranty</p>
               <p className="text-xs text-neutral-500">Screen & hardware protection</p>
             </div>
           </div>

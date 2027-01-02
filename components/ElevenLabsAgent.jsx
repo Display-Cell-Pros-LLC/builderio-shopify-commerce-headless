@@ -437,7 +437,7 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
         service_name: serviceName || "DisplayCellPros Express Technical Repair",
         store_location: "Spokane, WA",
         store_phone: "(509) 508-5648",
-        warranty_policy: "1-Year Comprehensive Warranty",
+        warranty_policy: "90-Day Warranty",
         turnaround_time: isOnSiteServiceOffered() ? "25 to 45 minutes on-site" : "24 to 48 hours for mail-in bench work",
         ...(options.dynamicVariables || {}),
       });
@@ -735,7 +735,7 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
               {
                 id: `quote-${Date.now()}`,
                 sender: "system",
-                text: `Spokane Quote: ${model} (${service}) — ${priceGuidance} (Includes 1-Year Warranty${isOnSiteServiceOffered() ? " & On-Site Labor" : " & Mail-In Repair"})`,
+                text: `Spokane Quote: ${model} (${service}) — ${priceGuidance} (Includes 90-Day Warranty${isOnSiteServiceOffered() ? " & On-Site Labor" : " & Mail-In Repair"})`,
                 timestamp: new Date(),
               },
             ]);
@@ -745,7 +745,7 @@ export default function ElevenLabsAgent({ initialOpen = false } = {}) {
               device: model,
               service,
               estimatedPrice: priceGuidance,
-              warranty: "1-Year Comprehensive Warranty",
+              warranty: "90-Day Warranty",
               turnaroundTime: isOnSiteServiceOffered()
                 ? "25–45 minutes on-site in Spokane, WA"
                 : "24–48 hours for mail-in bench work after we receive your device",

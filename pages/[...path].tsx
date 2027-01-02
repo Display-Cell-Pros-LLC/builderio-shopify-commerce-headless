@@ -155,7 +155,7 @@ export default function Path({
         <FAQAccordion
           id="homepage-faq"
           title="Repair Warranties & Timelines FAQ"
-          subtitle="Clear answers on our 1-year replacement warranty, mail-in repair, and turnaround times."
+          subtitle="Clear answers on our 90-day replacement warranty, mail-in repair, and turnaround times."
         />
       </main>
     </>
