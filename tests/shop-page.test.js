@@ -158,9 +158,9 @@ describe('/shop', () => {
     expect(items[0].querySelector('a').getAttribute('href')).toBe(
       '/product/item-a'
     )
-    expect(decodeURIComponent(items[0].querySelector('img').getAttribute('src'))).toContain(
-      'item-a.png'
-    )
+    expect(
+      decodeURIComponent(items[0].querySelector('img').getAttribute('src'))
+    ).toContain('item-a.png')
     expect(items[0].querySelector('img').getAttribute('alt')).toBe(
       'Test item a'
     )
@@ -273,7 +273,7 @@ describe('/shop', () => {
     expect(source).toContain("import Head from 'next/head'")
     expect(source).toContain('<title>{title}</title>')
     expect(source).toContain(
-      '<meta name="description" content={description} />'
+      '<meta key="description" name="description" content={description} />'
     )
   })
 })

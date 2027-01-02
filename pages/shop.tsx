@@ -48,12 +48,21 @@ export default function ShopPage({
     <>
       <Head>
         <title>{title}</title>
-        <meta name="description" content={description} />
-        <link rel="canonical" href="https://www.displaycellpros.com/shop" />
-        <meta property="og:title" content={title} />
-        <meta property="og:description" content={description} />
-        <meta property="og:type" content="website" />
+        <meta key="description" name="description" content={description} />
+        <link
+          key="canonical"
+          rel="canonical"
+          href="https://www.displaycellpros.com/shop"
+        />
+        <meta key="og:title" property="og:title" content={title} />
         <meta
+          key="og:description"
+          property="og:description"
+          content={description}
+        />
+        <meta key="og:type" property="og:type" content="website" />
+        <meta
+          key="og:url"
           property="og:url"
           content="https://www.displaycellpros.com/shop"
         />
@@ -92,7 +101,7 @@ export default function ShopPage({
               >
                 View our repair services
               </Link>
-              .
+              {'.'}
             </p>
           </div>
 
