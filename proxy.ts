@@ -224,6 +224,8 @@ export const config = {
     // Maintenance gate (shop, cart, checkout); no-op when MAINTENANCE_MODE=false.
     // Must stay literal (Next parses `matcher` statically); a test keeps it in
     // sync with SHOP_ROUTE_PREFIXES in lib/maintenance-gate.js.
+    '/shop',
+    '/shop/:path*',
     '/products',
     '/products/:path*',
     '/product',

@@ -40,6 +40,9 @@ const OPEN_PATHS = [
 ]
 
 const SHOP_PATHS = [
+  '/shop',
+  '/shop/',
+  '/en-US/shop',
   '/products',
   '/products/',
   '/product/iphone-16-screen',

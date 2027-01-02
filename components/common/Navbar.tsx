@@ -90,6 +90,11 @@ const Navbar: FC = () => {
 
             {/* Desktop Navigation Links */}
             <nav className="hidden md:flex items-center gap-1 lg:gap-2" aria-label="Main Navigation">
+              {!navigationLinks?.some((link) => link.link === '/shop') && (
+                <Link id="desktop-shop-link" href="/shop" className="px-2.5 py-1.5 text-sm font-medium text-neutral-700 hover:text-emerald-700 transition-colors rounded-md whitespace-nowrap">
+                  Shop
+                </Link>
+              )}
               {navigationLinks && navigationLinks.length > 0 ? (
                 <>
                   {navigationLinks.map((link, index) => (
@@ -251,6 +256,16 @@ const Navbar: FC = () => {
             className="md:hidden absolute top-full left-0 right-0 z-50 bg-white border-b border-neutral-200 shadow-xl px-4 sm:px-6 py-4"
           >
             <div className="flex flex-col gap-1.5">
+              {!navigationLinks?.some((link) => link.link === '/shop') && (
+                <Link
+                  id="mobile-drawer-shop-link"
+                  href="/shop"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-2.5 px-3 text-base font-semibold text-neutral-900 hover:bg-neutral-50 rounded-lg border-b border-neutral-100 transition-colors"
+                >
+                  Shop
+                </Link>
+              )}
               {navigationLinks && navigationLinks.length > 0 ? (
                 navigationLinks.map((link, index) => (
                   <Link
